@@ -1,3 +1,5 @@
+pub mod migrations;
+
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,6 +16,7 @@ use crate::domain::{
     PostStatus, VoteResult,
 };
 use crate::ranking::similarity_from_cosine_distance;
+pub use crate::storage::migrations::{AppliedMigration, MIGRATIONS, Migration, MigrationReport};
 
 const POST_FIELDS: &str = "post_id, body, repo, tags, status, \
     author_id, author_name, author_email, author_is_agent, \
@@ -358,38 +361,35 @@ impl SurrealStore {
     }
 
     async fn init_schema(&self, create_embedding_index: bool) -> Result<(), DomainError> {
-        let base_ddl = r#"
-            DEFINE TABLE IF NOT EXISTS approved_tag SCHEMALESS;
-            DEFINE INDEX IF NOT EXISTS approved_tag_name_unique ON approved_tag FIELDS name UNIQUE;
-
-            DEFINE TABLE IF NOT EXISTS post SCHEMALESS;
-            DEFINE FIELD IF NOT EXISTS embedding ON post TYPE array<float>;
-            DEFINE INDEX IF NOT EXISTS post_id_unique ON post FIELDS post_id UNIQUE;
-            DEFINE INDEX IF NOT EXISTS post_status_idx ON post FIELDS status;
-            DEFINE INDEX IF NOT EXISTS post_repo_idx ON post FIELDS repo;
-
-            DEFINE TABLE IF NOT EXISTS vote SCHEMALESS;
-            DEFINE INDEX IF NOT EXISTS vote_unique ON vote FIELDS post_id, user_id UNIQUE;
-
-            DEFINE TABLE IF NOT EXISTS collision SCHEMALESS;
-            DEFINE INDEX IF NOT EXISTS collision_post_idx ON collision FIELDS post_id;
-
-            DEFINE TABLE IF NOT EXISTS conflict SCHEMALESS;
-            DEFINE INDEX IF NOT EXISTS conflict_id_unique ON conflict FIELDS conflict_id UNIQUE;
-            DEFINE INDEX IF NOT EXISTS conflict_status_idx ON conflict FIELDS status;
-            "#;
-
-        self.db
-            .query(base_ddl)
-            .await
-            .map_err(map_err)?
-            .check()
-            .map_err(map_err)?;
+        migrations::run_migrations(&self.db, MIGRATIONS).await?;
 
         if create_embedding_index {
             self.ensure_embedding_index().await?;
         }
         Ok(())
+    }
+
+    /// Returns all schema migrations recorded in `_schema_migration` in ascending order.
+    pub async fn applied_migrations(&self) -> Result<Vec<AppliedMigration>, DomainError> {
+        migrations::list_applied_migrations(&self.db).await
+    }
+
+    /// Returns the highest applied schema migration version (`0` if none applied).
+    pub async fn schema_version(&self) -> Result<u32, DomainError> {
+        Ok(self
+            .applied_migrations()
+            .await?
+            .last()
+            .map(|m| m.version)
+            .unwrap_or(0))
+    }
+
+    /// Runs an explicit slice of migrations against the active database.
+    pub async fn apply_migrations(
+        &self,
+        migrations: &[Migration],
+    ) -> Result<MigrationReport, DomainError> {
+        migrations::run_migrations(&self.db, migrations).await
     }
 
     /// Ensures the `post_embedding_hnsw` index exists at `self.embedding_dimensions`.
@@ -483,25 +483,35 @@ impl SurrealStore {
 
     /// Imports a SurrealQL snapshot file (`.surql`) into the active database.
     ///
-    /// When `clear_existing` is `true`, existing Overseer tables are removed first so a forced
-    /// restore replaces stale state cleanly without colliding on unique indexes.
+    /// Always clears `_schema_migration` prior to import so snapshots carrying their own
+    /// migration history do not collide on unique version records, and then runs any pending
+    /// migrations to bring older snapshots forward to the running binary's schema version.
+    ///
+    /// When `clear_existing` is `true`, existing Overseer data tables are removed first so a
+    /// forced restore replaces stale state cleanly without colliding on unique indexes.
     pub async fn import_file(&self, path: &Path, clear_existing: bool) -> Result<(), DomainError> {
-        if clear_existing {
-            self.db
-                .query(
-                    "REMOVE TABLE IF EXISTS post; \
-                     REMOVE TABLE IF EXISTS approved_tag; \
-                     REMOVE TABLE IF EXISTS vote; \
-                     REMOVE TABLE IF EXISTS collision; \
-                     REMOVE TABLE IF EXISTS conflict;",
-                )
-                .await
-                .map_err(map_err)?
-                .check()
-                .map_err(map_err)?;
-        }
+        let pre_import_cleanup = if clear_existing {
+            format!(
+                "REMOVE TABLE IF EXISTS post; \
+                 REMOVE TABLE IF EXISTS approved_tag; \
+                 REMOVE TABLE IF EXISTS vote; \
+                 REMOVE TABLE IF EXISTS collision; \
+                 REMOVE TABLE IF EXISTS conflict; \
+                 REMOVE TABLE IF EXISTS {};",
+                migrations::MIGRATION_TABLE
+            )
+        } else {
+            format!("REMOVE TABLE IF EXISTS {};", migrations::MIGRATION_TABLE)
+        };
+        self.db
+            .query(pre_import_cleanup)
+            .await
+            .map_err(map_err)?
+            .check()
+            .map_err(map_err)?;
+
         self.db.import(path).await.map_err(map_err)?;
-        // Ensure base Overseer tables/indexes exist while preserving the snapshot's HNSW index definition.
+        // Run any pending migrations while preserving the snapshot's HNSW index definition.
         self.init_schema(false).await?;
         self.mark_mutated();
         Ok(())

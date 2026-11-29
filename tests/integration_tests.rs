@@ -1721,6 +1721,129 @@ async fn backup_replicator_surrealkv_roundtrip_dedup_retention_checksum_and_loop
     assert_eq!(replicator.status_tracker().snapshot().total_uploaded, 4);
 }
 
+#[tokio::test]
+async fn embedded_migrations_idempotency_upgrade_integrity_and_backup_restore() {
+    use overseer::storage::{MIGRATIONS, Migration};
+
+    let dir = tempfile::tempdir().unwrap();
+    let endpoint = format!("surrealkv://{}/overseer-db", dir.path().display());
+
+    // 1. Fresh connect applies 0001_initial_schema, records it in _schema_migration, and leaves DB logically empty.
+    {
+        let store = SurrealStore::connect(&endpoint, "overseer", "memory", 64)
+            .await
+            .unwrap();
+        assert!(store.is_empty().await.unwrap());
+        assert_eq!(store.schema_version().await.unwrap(), 1);
+
+        let applied = store.applied_migrations().await.unwrap();
+        assert_eq!(applied.len(), 1);
+        assert_eq!(applied[0].version, 1);
+        assert_eq!(applied[0].name, "initial_schema");
+
+        // Re-running the same migration list is a no-op.
+        let report = store.apply_migrations(MIGRATIONS).await.unwrap();
+        assert!(report.applied.is_empty());
+        assert_eq!(report.current_version, 1);
+
+        // Seed a tag to verify data survives incremental migration and reconnect.
+        store
+            .upsert_approved_tag("security".into(), "Security rules".into(), "admin".into())
+            .await
+            .unwrap();
+    }
+
+    // 2. Reconnecting on the same SurrealKV directory is idempotent and preserves schema_version + data.
+    //    SurrealDB drops embedded datastores asynchronously on a background task, so wait briefly for LOCK release.
+    {
+        let mut reconnect = None;
+        for _ in 0..40 {
+            match SurrealStore::connect(&endpoint, "overseer", "memory", 64).await {
+                Ok(s) => {
+                    reconnect = Some(s);
+                    break;
+                }
+                Err(e) if e.to_string().contains("already locked") => {
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                }
+                Err(e) => panic!("unexpected reconnect error: {e}"),
+            }
+        }
+        let store = reconnect.expect("SurrealKV LOCK should be released after dropping previous handle");
+        assert_eq!(store.schema_version().await.unwrap(), 1);
+        let tags = store.list_approved_tags().await.unwrap();
+        assert_eq!(tags.len(), 1);
+        assert_eq!(tags[0].name, "security");
+
+        // 3. Applying a new v2 migration executes only v2 (including a data backfill) and bumps version to 2.
+        let v2_migrations = [
+            MIGRATIONS[0],
+            Migration {
+                version: 2,
+                name: "backfill_tag_descriptions",
+                sql: "UPDATE approved_tag SET description = 'Backfilled description' WHERE name = 'security';",
+            },
+        ];
+        let report = store.apply_migrations(&v2_migrations).await.unwrap();
+        assert_eq!(report.applied, vec![2]);
+        assert_eq!(report.current_version, 2);
+        assert_eq!(store.schema_version().await.unwrap(), 2);
+
+        let tags = store.list_approved_tags().await.unwrap();
+        assert_eq!(tags[0].description, "Backfilled description");
+
+        // 4. Editing an already-applied migration triggers a checksum mismatch error.
+        let tampered_migrations = [
+            MIGRATIONS[0],
+            Migration {
+                version: 2,
+                name: "backfill_tag_descriptions",
+                sql: "UPDATE approved_tag SET description = 'Tampered';",
+            },
+        ];
+        let err = store
+            .apply_migrations(&tampered_migrations)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("checksum mismatch"),
+            "expected checksum mismatch error, got: {err}"
+        );
+
+        // 5. Running an older binary that only knows up to v1 against a v2 DB fails fast.
+        let err = store
+            .apply_migrations(MIGRATIONS)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("newer than this Overseer binary"),
+            "expected newer-schema error, got: {err}"
+        );
+    }
+
+    // 6. Importing a legacy pre-migration snapshot (without _schema_migration) cleanly restores data
+    //    and records 0001_initial_schema without duplicate-key collisions.
+    let legacy_dir = tempfile::tempdir().unwrap();
+    let legacy_endpoint = format!("surrealkv://{}/overseer-db", legacy_dir.path().display());
+    let legacy_store = SurrealStore::connect(&legacy_endpoint, "overseer", "memory", 64)
+        .await
+        .unwrap();
+    let legacy_dump = legacy_dir.path().join("legacy.surql");
+    std::fs::write(
+        &legacy_dump,
+        "OPTION IMPORT;\n\
+         DEFINE TABLE IF NOT EXISTS approved_tag SCHEMALESS;\n\
+         CREATE approved_tag:legacy CONTENT { name: 'legacy', description: 'From pre-migration backup', created_by: 'admin', created_at: '2026-01-01T00:00:00Z' };\n",
+    )
+    .unwrap();
+    legacy_store.import_file(&legacy_dump, false).await.unwrap();
+    assert_eq!(legacy_store.schema_version().await.unwrap(), 1);
+    let legacy_tags = legacy_store.list_approved_tags().await.unwrap();
+    assert!(legacy_tags.iter().any(|t| t.name == "legacy"));
+}
+
 
 
 

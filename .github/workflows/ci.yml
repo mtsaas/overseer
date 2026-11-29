@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Format, Clippy & Test
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked
+
+  helm:
+    name: Helm Lint & Template Checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Lint chart
+        run: helm lint --strict charts/overseer
+
+      - name: Verify template rendering and guardrails
+        run: |
+          set -euo pipefail
+
+          # 1. Default values render cleanly
+          helm template overseer charts/overseer >/dev/null
+
+          # 2. Argo CD / AKS Workload Identity + Azure Blob backup + Ingress configuration renders cleanly
+          helm template overseer charts/overseer \
+            --set config.publicUrl=https://overseer.example.com \
+            --set config.autoReindexOnMismatch=true \
+            --set config.auth.entra.tenantId=00000000-0000-0000-0000-000000000000 \
+            --set config.auth.entra.clientId=11111111-1111-1111-1111-111111111111 \
+            --set 'config.auth.entra.adminGroups={aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}' \
+            --set 'config.auth.entra.authoritativeGroups={bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb}' \
+            --set config.backup.enabled=true \
+            --set config.backup.restoreOnEmpty=true \
+            --set config.backup.azure.accountName=teststorage \
+            --set config.backup.azure.container=overseer-backups \
+            --set 'serviceAccount.annotations.azure\.workload\.identity/client-id=00000000-0000-0000-0000-000000000000' \
+            --set 'podLabels.azure\.workload\.identity/use=true' \
+            --set secrets.existingSecret=overseer-api-keys \
+            --set ingress.enabled=true >/dev/null
+
+          # 3. Guardrail: replicaCount > 1 with embedded SurrealKV must fail
+          if helm template overseer charts/overseer --set replicaCount=2 >/dev/null 2>&1; then
+            echo "ERROR: expected replicaCount=2 with embedded SurrealKV to fail" >&2
+            exit 1
+          fi
+
+          # 4. Guardrail: persistence.enabled=false with embedded SurrealKV must fail
+          if helm template overseer charts/overseer --set persistence.enabled=false >/dev/null 2>&1; then
+            echo "ERROR: expected persistence.enabled=false with embedded SurrealKV to fail" >&2
+            exit 1
+          fi
+
+          # 5. Guardrail: backup.enabled=true without Azure accountName/container must fail
+          if helm template overseer charts/overseer --set config.backup.enabled=true >/dev/null 2>&1; then
+            echo "ERROR: expected config.backup.enabled=true without Azure target to fail" >&2
+            exit 1
+          fi
+
+  docker:
+    name: Docker Build Check
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image (dry-run)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=docker-linux/amd64
+          cache-to: type=gha,scope=docker-linux/amd64,mode=max

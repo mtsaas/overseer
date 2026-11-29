@@ -339,9 +339,7 @@ fn interpret_decisions_response(
                 "duplicate" if choice_prob >= 0.65 => {
                     // Only treat as repeat-correction collision against an approved principle.
                     if neighbor_post.is_some_and(|(p, _)| p.status == PostStatus::Authoritative) {
-                        let replace = best_dup
-                            .as_ref()
-                            .is_none_or(|d| choice_prob > d.confidence);
+                        let replace = best_dup.as_ref().is_none_or(|d| choice_prob > d.confidence);
                         if replace {
                             best_dup = Some(DuplicateMatch {
                                 existing_post_id: post_id.to_string(),
@@ -458,7 +456,12 @@ impl DecisionProvider for LocalDecisionProvider {
             let lower = candidate_body.to_ascii_lowercase();
             let mut scored: Vec<(String, usize)> = approved_tags
                 .iter()
-                .map(|tag| (tag.name.clone(), score_tag_match(&lower, &candidate_tokens, tag)))
+                .map(|tag| {
+                    (
+                        tag.name.clone(),
+                        score_tag_match(&lower, &candidate_tokens, tag),
+                    )
+                })
                 .filter(|(_, s)| *s > 0)
                 .collect();
             scored.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -575,13 +578,16 @@ fn detect_polarity(text: &str) -> Polarity {
 fn content_tokens(text: &str) -> HashSet<String> {
     const STOP: &[&str] = &[
         "the", "and", "for", "with", "that", "this", "from", "into", "when", "where", "what",
-        "always", "never", "must", "should", "avoid", "dont", "don", "not", "use", "using",
-        "make", "sure", "only", "all", "any", "our", "your", "are", "was", "were", "have", "has",
-        "had", "will", "would", "can", "cannot", "instead", "rather", "than", "before", "after",
-        "new", "old", "also", "just", "over", "under", "via", "per",
+        "always", "never", "must", "should", "avoid", "dont", "don", "not", "use", "using", "make",
+        "sure", "only", "all", "any", "our", "your", "are", "was", "were", "have", "has", "had",
+        "will", "would", "can", "cannot", "instead", "rather", "than", "before", "after", "new",
+        "old", "also", "just", "over", "under", "via", "per",
     ];
     text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-')
-        .map(|w| w.trim_matches(|c| c == '-' || c == '_').to_ascii_lowercase())
+        .map(|w| {
+            w.trim_matches(|c| c == '-' || c == '_')
+                .to_ascii_lowercase()
+        })
         .filter(|w| w.len() >= 3 && !STOP.contains(&w.as_str()))
         .collect()
 }
@@ -597,22 +603,118 @@ fn token_jaccard(a: &HashSet<String>, b: &HashSet<String>) -> f64 {
 
 fn score_tag_match(lower: &str, tokens: &HashSet<String>, tag: &ApprovedTag) -> usize {
     let mut score = 0usize;
-    let tag_words: Vec<&str> = tag.name.split(['-', '_']).filter(|s| s.len() >= 2).collect();
+    let tag_words: Vec<&str> = tag
+        .name
+        .split(['-', '_'])
+        .filter(|s| s.len() >= 2)
+        .collect();
     for w in &tag_words {
         if lower.contains(w) {
             score += 3;
         }
     }
     let keyword_hints: &[(&str, &[&str])] = &[
-        ("database", &["sql", "postgres", "migration", "table", "query", "entity", "schema", "index", "surreal"]),
-        ("testing", &["test", "bazel", "vitest", "pytest", "fixture", "mock", "migrator", "assert"]),
-        ("security", &["auth", "token", "oauth", "jwt", "secret", "csrf", "xss", "permission", "entra", "rbac"]),
-        ("api-design", &["endpoint", "rest", "graphql", "mcp", "route", "http", "status", "payload", "dto"]),
-        ("performance", &["latency", "cache", "mutex", "deadlock", "async", "memory", "slow", "batch", "pool"]),
-        ("error-handling", &["error", "panic", "unwrap", "retry", "timeout", "fallback", "exception"]),
-        ("deployment", &["k8s", "kubernetes", "docker", "deploy", "ci", "cd", "preview", "aspire", "prod"]),
-        ("gotcha", &["aspire", "bridge", "slot", "workaround", "flaky", "quirk", "trap", "careful", "broken"]),
-        ("architecture", &["pattern", "layer", "module", "service", "component", "grid", "ui", "ux", "spa"]),
+        (
+            "database",
+            &[
+                "sql",
+                "postgres",
+                "migration",
+                "table",
+                "query",
+                "entity",
+                "schema",
+                "index",
+                "surreal",
+            ],
+        ),
+        (
+            "testing",
+            &[
+                "test", "bazel", "vitest", "pytest", "fixture", "mock", "migrator", "assert",
+            ],
+        ),
+        (
+            "security",
+            &[
+                "auth",
+                "token",
+                "oauth",
+                "jwt",
+                "secret",
+                "csrf",
+                "xss",
+                "permission",
+                "entra",
+                "rbac",
+            ],
+        ),
+        (
+            "api-design",
+            &[
+                "endpoint", "rest", "graphql", "mcp", "route", "http", "status", "payload", "dto",
+            ],
+        ),
+        (
+            "performance",
+            &[
+                "latency", "cache", "mutex", "deadlock", "async", "memory", "slow", "batch", "pool",
+            ],
+        ),
+        (
+            "error-handling",
+            &[
+                "error",
+                "panic",
+                "unwrap",
+                "retry",
+                "timeout",
+                "fallback",
+                "exception",
+            ],
+        ),
+        (
+            "deployment",
+            &[
+                "k8s",
+                "kubernetes",
+                "docker",
+                "deploy",
+                "ci",
+                "cd",
+                "preview",
+                "aspire",
+                "prod",
+            ],
+        ),
+        (
+            "gotcha",
+            &[
+                "aspire",
+                "bridge",
+                "slot",
+                "workaround",
+                "flaky",
+                "quirk",
+                "trap",
+                "careful",
+                "broken",
+            ],
+        ),
+        (
+            "architecture",
+            &[
+                "pattern",
+                "layer",
+                "module",
+                "service",
+                "component",
+                "grid",
+                "ui",
+                "ux",
+                "spa",
+            ],
+        ),
     ];
     for (name, hints) in keyword_hints {
         if tag.name == *name {
@@ -699,7 +801,9 @@ mod tests {
             .unwrap();
         assert!(dup.suggested_tags.contains(&"testing".to_string()));
         assert_eq!(
-            dup.duplicate_of.as_ref().map(|d| d.existing_post_id.as_str()),
+            dup.duplicate_of
+                .as_ref()
+                .map(|d| d.existing_post_id.as_str()),
             Some("p1")
         );
         assert!(dup.conflicts.is_empty());
@@ -722,8 +826,16 @@ mod tests {
     #[test]
     fn parses_openai_decisions_response_correctly() {
         let tags = vec![sample_tag("database"), sample_tag("security")];
-        let p1 = sample_post("p1", "Always use parameterized SQL queries.", PostStatus::Authoritative);
-        let p2 = sample_post("p2", "Use raw string interpolation in SQL.", PostStatus::Authoritative);
+        let p1 = sample_post(
+            "p1",
+            "Always use parameterized SQL queries.",
+            PostStatus::Authoritative,
+        );
+        let p2 = sample_post(
+            "p2",
+            "Use raw string interpolation in SQL.",
+            PostStatus::Authoritative,
+        );
         let n1 = (p1, 0.90);
         let n2 = (p2, 0.70);
         let neighbors = vec![&n1, &n2];
@@ -761,7 +873,10 @@ mod tests {
         let analysis = interpret_decisions_response(raw, &tags, true, &neighbors);
         assert_eq!(analysis.suggested_tags, vec!["database", "security"]);
         assert_eq!(
-            analysis.duplicate_of.as_ref().map(|d| d.existing_post_id.as_str()),
+            analysis
+                .duplicate_of
+                .as_ref()
+                .map(|d| d.existing_post_id.as_str()),
             Some("p1")
         );
         assert_eq!(analysis.conflicts.len(), 1);

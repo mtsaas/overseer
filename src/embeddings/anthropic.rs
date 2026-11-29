@@ -54,15 +54,8 @@ impl AnthropicEmbedder {
 
         let default_dims = match model.as_str() {
             "voyage-3-lite" => 512,
-            "voyage-4"
-            | "voyage-4-large"
-            | "voyage-4-lite"
-            | "voyage-code-4"
-            | "voyage-3.5"
-            | "voyage-3.5-lite"
-            | "voyage-3-large"
-            | "voyage-code-3"
-            | "voyage-3" => 1024,
+            "voyage-4" | "voyage-4-large" | "voyage-4-lite" | "voyage-code-4" | "voyage-3.5"
+            | "voyage-3.5-lite" | "voyage-3-large" | "voyage-code-3" | "voyage-3" => 1024,
             _ => 1024,
         };
 

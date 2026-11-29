@@ -441,7 +441,9 @@ impl ServerHandler for OverseerMcpServer {
         let prompts = vec![
             Prompt::new(
                 "plan_with_overseer",
-                Some("Search Overseer for approved team principles relevant to your current implementation plan."),
+                Some(
+                    "Search Overseer for approved team principles relevant to your current implementation plan.",
+                ),
                 Some(vec![
                     PromptArgument::new("task")
                         .with_description("What you are planning to build, refactor, or debug")
@@ -450,7 +452,9 @@ impl ServerHandler for OverseerMcpServer {
             ),
             Prompt::new(
                 "capture_principle",
-                Some("Distill a correction, convention, or operational gotcha into a crisp <=250-char Overseer principle."),
+                Some(
+                    "Distill a correction, convention, or operational gotcha into a crisp <=250-char Overseer principle.",
+                ),
                 Some(vec![
                     PromptArgument::new("lesson")
                         .with_description("Raw correction, mistake, or lesson to distill")

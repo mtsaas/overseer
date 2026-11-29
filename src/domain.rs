@@ -372,10 +372,7 @@ pub fn normalize_repo(raw: Option<&str>) -> Result<Option<String>, DomainError> 
         s.truncate(q);
     }
 
-    let mut normalized = s
-        .trim()
-        .trim_matches('/')
-        .to_ascii_lowercase();
+    let mut normalized = s.trim().trim_matches('/').to_ascii_lowercase();
 
     if let Some(without_git) = normalized.strip_suffix(".git") {
         normalized = without_git.trim_end_matches('/').to_string();
@@ -436,11 +433,7 @@ pub fn compose_embedding_text(body: &str, tags: &[String]) -> String {
 pub fn authoritative_conflict_loser<'a>(a: &'a Post, b: &'a Post) -> &'a str {
     let a_key = (a.vote_score, a.created_at, a.id.as_str());
     let b_key = (b.vote_score, b.created_at, b.id.as_str());
-    if a_key >= b_key {
-        &b.id
-    } else {
-        &a.id
-    }
+    if a_key >= b_key { &b.id } else { &a.id }
 }
 
 #[cfg(test)]

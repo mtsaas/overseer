@@ -83,7 +83,9 @@ impl Default for EmbeddingConfig {
     }
 }
 
-pub fn build_embedder(config: &EmbeddingConfig) -> Result<Arc<dyn EmbeddingProvider>, EmbeddingError> {
+pub fn build_embedder(
+    config: &EmbeddingConfig,
+) -> Result<Arc<dyn EmbeddingProvider>, EmbeddingError> {
     match config.provider {
         EmbeddingProviderKind::Openai => {
             let api_key = config

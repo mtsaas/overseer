@@ -23,7 +23,7 @@ use overseer::decision::LocalDecisionProvider;
 use overseer::domain::{ConflictSource, ConflictStatus, DomainError, PostStatus, PublishOutcome};
 use overseer::embeddings::local::LocalHashEmbedder;
 use overseer::service::{
-    OverseerService, ConflictResolutionAction, PublishInput, ReportConflictInput,
+    ConflictResolutionAction, OverseerService, PublishInput, ReportConflictInput,
     ResolveConflictInput, SearchInput,
 };
 use overseer::storage::SurrealStore;
@@ -112,8 +112,9 @@ async fn enforces_250_char_limit_and_auto_tagging() {
         .publish(
             &lead,
             PublishInput {
-                body: "Always run Postgres migrations as expand-and-contract for blue/green deploys."
-                    .into(),
+                body:
+                    "Always run Postgres migrations as expand-and-contract for blue/green deploys."
+                        .into(),
                 repo: None,
                 tags: vec![],
             },
@@ -211,7 +212,8 @@ async fn asymmetric_conflict_proposed_never_devalues_authoritative() {
         .publish(
             &admin,
             PublishInput {
-                body: "Always use the shared DataGrid component for unbounded tabular views.".into(),
+                body: "Always use the shared DataGrid component for unbounded tabular views."
+                    .into(),
                 repo: None,
                 tags: vec!["architecture".into()],
             },
@@ -337,7 +339,8 @@ async fn two_authoritative_posts_in_conflict_keep_higher_voted_live() {
         .publish(
             &admin,
             PublishInput {
-                body: "Use stateless JWT bearer cookies without server-side session storage.".into(),
+                body: "Use stateless JWT bearer cookies without server-side session storage."
+                    .into(),
                 repo: None,
                 tags: vec!["security".into()],
             },
@@ -673,9 +676,8 @@ async fn mcp_post(
     let json_val: Value = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap_or(Value::String(
-            String::from_utf8_lossy(&bytes).into_owned(),
-        ))
+        serde_json::from_slice(&bytes)
+            .unwrap_or(Value::String(String::from_utf8_lossy(&bytes).into_owned()))
     };
     (status, sid, json_val)
 }
@@ -846,12 +848,24 @@ async fn review_inbox_html_and_curation_http_api_workflow() {
     // 1. Embedded HTML UI served at /review
     let resp = app
         .clone()
-        .oneshot(Request::builder().uri("/review").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/review")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
-    let html = String::from_utf8(resp.into_body().collect().await.unwrap().to_bytes().to_vec())
-        .unwrap();
+    let html = String::from_utf8(
+        resp.into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(html.contains("Principle Review Inbox"));
     assert!(html.contains("Configure Swim Lanes"));
 
@@ -966,13 +980,23 @@ async fn review_inbox_html_and_curation_http_api_workflow() {
     // 7. Health & readiness probes return 200 OK
     let health = app
         .clone()
-        .oneshot(Request::builder().uri("/healthz").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/healthz")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(health.status(), StatusCode::OK);
     let ready = app
         .clone()
-        .oneshot(Request::builder().uri("/readyz").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/readyz")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(ready.status(), StatusCode::OK);
@@ -991,7 +1015,12 @@ async fn review_ui_vector_search_matches_mcp_semantics_without_impressions() {
     // 1. Verify /review HTML wires up /api/review/search
     let html_resp = app
         .clone()
-        .oneshot(Request::builder().uri("/review").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/review")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(html_resp.status(), StatusCode::OK);
@@ -1009,7 +1038,12 @@ async fn review_ui_vector_search_matches_mcp_semantics_without_impressions() {
     assert!(html.contains("Semantic Vector Search"));
 
     // Helper to POST JSON to /api/review/*
-    async fn post_json(app: &axum::Router, uri: &str, token: &str, body: Value) -> (StatusCode, Value) {
+    async fn post_json(
+        app: &axum::Router,
+        uri: &str,
+        token: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
         let resp = app
             .clone()
             .oneshot(
@@ -1104,8 +1138,16 @@ async fn review_ui_vector_search_matches_mcp_semantics_without_impressions() {
     assert!(all_ids.contains(&payments_id.as_str()));
     assert!(all_ids.contains(&mobile_id.as_str()));
     assert!(!all_ids.contains(&pending_id.as_str()));
-    assert!(search_all["results"][0]["score"]["similarity"].as_f64().is_some());
-    assert!(search_all["results"][0]["score"]["total"].as_f64().is_some());
+    assert!(
+        search_all["results"][0]["score"]["similarity"]
+            .as_f64()
+            .is_some()
+    );
+    assert!(
+        search_all["results"][0]["score"]["total"]
+            .as_f64()
+            .is_some()
+    );
 
     // 4. include_proposed: true surfaces pending proposals
     let (s, search_with_pending) = post_json(
@@ -1200,7 +1242,8 @@ async fn review_ui_vector_search_matches_mcp_semantics_without_impressions() {
         .await
         .unwrap();
     let state: Value =
-        serde_json::from_slice(&state_resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        serde_json::from_slice(&state_resp.into_body().collect().await.unwrap().to_bytes())
+            .unwrap();
     for post in state["approved"].as_array().unwrap() {
         assert_eq!(
             post["impression_count"], 0,
@@ -1219,8 +1262,9 @@ async fn similarity_threshold_filters_irrelevant_heavily_upvoted_posts() {
         .publish(
             &admin,
             PublishInput {
-                body: "Always align modal footer buttons right with primary confirmation rightmost."
-                    .into(),
+                body:
+                    "Always align modal footer buttons right with primary confirmation rightmost."
+                        .into(),
                 repo: None,
                 tags: vec!["conventions".into()],
             },
@@ -1451,9 +1495,7 @@ async fn backup_replicator_surrealkv_roundtrip_dedup_retention_checksum_and_loop
     use object_store::memory::InMemory;
     use object_store::path::Path as ObjectPath;
     use object_store::{ObjectStoreExt, PutPayload};
-    use overseer::backup::{
-        AzureBackupConfig, BackupConfig, BackupReplicator, BackupRunOutcome,
-    };
+    use overseer::backup::{AzureBackupConfig, BackupConfig, BackupReplicator, BackupRunOutcome};
     use overseer::decision::DecisionProvider;
     use overseer::embeddings::EmbeddingProvider;
     use overseer::service::ApproveTagInput;
@@ -1538,7 +1580,11 @@ async fn backup_replicator_surrealkv_roundtrip_dedup_retention_checksum_and_loop
         BackupRunOutcome::Uploaded(m) => m,
         other => panic!("expected Uploaded, got {other:?}"),
     };
-    assert!(manifest1.blob_path.starts_with("prod/overseer/snapshots/overseer-"));
+    assert!(
+        manifest1
+            .blob_path
+            .starts_with("prod/overseer/snapshots/overseer-")
+    );
     assert!(manifest1.blob_path.ends_with(".surql.gz"));
     assert!(manifest1.uncompressed_bytes > 0);
     assert!(manifest1.compressed_bytes > 0);
@@ -1580,7 +1626,11 @@ async fn backup_replicator_surrealkv_roundtrip_dedup_retention_checksum_and_loop
     assert_ne!(manifest2.blob_path, manifest3.blob_path);
 
     let snapshots = replicator.list_snapshots().await.unwrap();
-    assert_eq!(snapshots.len(), 2, "retention_count=2 should prune oldest snapshot");
+    assert_eq!(
+        snapshots.len(),
+        2,
+        "retention_count=2 should prune oldest snapshot"
+    );
     assert_eq!(snapshots[0].blob_path, manifest3.blob_path);
     assert!(snapshots[0].is_latest);
     assert_eq!(snapshots[1].blob_path, manifest2.blob_path);
@@ -1594,14 +1644,18 @@ async fn backup_replicator_surrealkv_roundtrip_dedup_retention_checksum_and_loop
         backup_status: Some(replicator.status_tracker()),
     });
     let health_resp = app
-        .oneshot(Request::builder().uri("/healthz").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/healthz")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(health_resp.status(), StatusCode::OK);
-    let health_json: Value = serde_json::from_slice(
-        &health_resp.into_body().collect().await.unwrap().to_bytes(),
-    )
-    .unwrap();
+    let health_json: Value =
+        serde_json::from_slice(&health_resp.into_body().collect().await.unwrap().to_bytes())
+            .unwrap();
     assert_eq!(health_json["backup"]["enabled"], true);
     assert_eq!(health_json["backup"]["total_uploaded"], 3);
     assert_eq!(health_json["backup"]["last_blob"], manifest3.blob_path);
@@ -1679,7 +1733,13 @@ async fn backup_replicator_surrealkv_roundtrip_dedup_retention_checksum_and_loop
         .await
         .unwrap();
     let latest_path = ObjectPath::from(manifest3.blob_path.as_str());
-    let orig_bytes = object_store.get(&latest_path).await.unwrap().bytes().await.unwrap();
+    let orig_bytes = object_store
+        .get(&latest_path)
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
     let mut corrupted = orig_bytes.to_vec();
     let last_idx = corrupted.len() - 1;
     corrupted[last_idx] ^= 0xFF;
@@ -1769,7 +1829,8 @@ async fn embedded_migrations_idempotency_upgrade_integrity_and_backup_restore() 
                 Err(e) => panic!("unexpected reconnect error: {e}"),
             }
         }
-        let store = reconnect.expect("SurrealKV LOCK should be released after dropping previous handle");
+        let store =
+            reconnect.expect("SurrealKV LOCK should be released after dropping previous handle");
         assert_eq!(store.schema_version().await.unwrap(), 1);
         let tags = store.list_approved_tags().await.unwrap();
         assert_eq!(tags.len(), 1);
@@ -1843,7 +1904,3 @@ async fn embedded_migrations_idempotency_upgrade_integrity_and_backup_restore() 
     let legacy_tags = legacy_store.list_approved_tags().await.unwrap();
     assert!(legacy_tags.iter().any(|t| t.name == "legacy"));
 }
-
-
-
-

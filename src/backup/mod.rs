@@ -448,10 +448,7 @@ impl BackupReplicator {
         let mut last_backed_up_seq = self.run_guard.lock().await;
         let current_seq = self.store.mutation_seq();
 
-        if !force
-            && self.config.skip_if_unchanged
-            && *last_backed_up_seq == Some(current_seq)
-        {
+        if !force && self.config.skip_if_unchanged && *last_backed_up_seq == Some(current_seq) {
             self.status.record_skipped();
             tracing::debug!(
                 target = %self.target_label,
@@ -484,7 +481,10 @@ impl BackupReplicator {
             .await
             .context("failed to start SurrealDB streaming export")?;
 
-        let mut encoder = GzEncoder::new(Vec::with_capacity(GZIP_DRAIN_THRESHOLD_BYTES), Compression::default());
+        let mut encoder = GzEncoder::new(
+            Vec::with_capacity(GZIP_DRAIN_THRESHOLD_BYTES),
+            Compression::default(),
+        );
         let mut raw_hasher = Sha256::new();
         let mut gz_hasher = Sha256::new();
         let mut uncompressed_bytes: u64 = 0;
@@ -506,10 +506,9 @@ impl BackupReplicator {
                     let compressed = std::mem::take(encoder.get_mut());
                     gz_hasher.update(&compressed);
                     compressed_bytes += compressed.len() as u64;
-                    writer
-                        .put(Bytes::from(compressed))
-                        .await
-                        .map_err(|e| anyhow::anyhow!("object store upload error: {}", format_error_chain(&e)))?;
+                    writer.put(Bytes::from(compressed)).await.map_err(|e| {
+                        anyhow::anyhow!("object store upload error: {}", format_error_chain(&e))
+                    })?;
                 }
             }
 
@@ -519,16 +518,20 @@ impl BackupReplicator {
             if !tail.is_empty() {
                 gz_hasher.update(&tail);
                 compressed_bytes += tail.len() as u64;
-                writer
-                    .put(Bytes::from(tail))
-                    .await
-                    .map_err(|e| anyhow::anyhow!("object store final chunk upload error: {}", format_error_chain(&e)))?;
+                writer.put(Bytes::from(tail)).await.map_err(|e| {
+                    anyhow::anyhow!(
+                        "object store final chunk upload error: {}",
+                        format_error_chain(&e)
+                    )
+                })?;
             }
 
-            writer
-                .shutdown()
-                .await
-                .map_err(|e| anyhow::anyhow!("object store multipart commit error: {}", format_error_chain(&e)))?;
+            writer.shutdown().await.map_err(|e| {
+                anyhow::anyhow!(
+                    "object store multipart commit error: {}",
+                    format_error_chain(&e)
+                )
+            })?;
             Ok(())
         }
         .await;
@@ -637,8 +640,7 @@ impl BackupReplicator {
             let exceeds_count =
                 self.config.retention_count > 0 && idx >= self.config.retention_count;
             let exceeds_age = age_cutoff.is_some_and(|cutoff| {
-                parse_snapshot_timestamp(meta.location.as_ref())
-                    .unwrap_or(meta.last_modified)
+                parse_snapshot_timestamp(meta.location.as_ref()).unwrap_or(meta.last_modified)
                     < cutoff
             });
 
@@ -770,7 +772,9 @@ impl BackupReplicator {
                 .prefix(".overseer-restore-")
                 .suffix(".surql")
                 .tempfile_in(dir)
-                .with_context(|| format!("failed to create restore temp file in {}", dir.display()))?,
+                .with_context(|| {
+                    format!("failed to create restore temp file in {}", dir.display())
+                })?,
             None => tempfile::Builder::new()
                 .prefix(".overseer-restore-")
                 .suffix(".surql")
@@ -899,17 +903,18 @@ impl BackupReplicator {
                 "Periodic Azure backup replicator started"
             );
 
-            if self.config.on_startup {
-                if let Err(err) = self.backup_once(false).await {
-                    tracing::error!(
-                        target = %self.target_label,
-                        error = %format!("{err:#}"),
-                        "Startup backup failed (will retry on next interval)"
-                    );
-                }
+            if self.config.on_startup
+                && let Err(err) = self.backup_once(false).await
+            {
+                tracing::error!(
+                    target = %self.target_label,
+                    error = %format!("{err:#}"),
+                    "Startup backup failed (will retry on next interval)"
+                );
             }
 
-            let mut ticker = tokio::time::interval(Duration::from_secs(self.config.interval_secs.max(1)));
+            let mut ticker =
+                tokio::time::interval(Duration::from_secs(self.config.interval_secs.max(1)));
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             // Consume the immediate first tick so we wait one full interval after startup.
             ticker.tick().await;
@@ -963,7 +968,9 @@ impl BackupReplicator {
 }
 
 /// Lists available backup snapshots directly from Azure Blob Storage without opening SurrealDB.
-pub async fn list_azure_snapshots(cfg: &AzureBackupConfig) -> Result<(String, Vec<BackupSnapshotInfo>)> {
+pub async fn list_azure_snapshots(
+    cfg: &AzureBackupConfig,
+) -> Result<(String, Vec<BackupSnapshotInfo>)> {
     let (object_store, target_label) = build_azure_object_store(cfg)?;
     let prefix = normalize_prefix(&cfg.prefix);
     let snapshots = list_snapshots_in_store(&object_store, &prefix).await?;
@@ -1063,13 +1070,20 @@ mod tests {
 
     #[test]
     fn parse_snapshot_timestamp_handles_millis_and_seconds() {
-        let dt = parse_snapshot_timestamp("overseer/snapshots/overseer-20261128T231500123Z.surql.gz")
-            .expect("should parse ms timestamp");
-        assert_eq!(dt.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(), "2026-11-28T23:15:00.123Z");
+        let dt =
+            parse_snapshot_timestamp("overseer/snapshots/overseer-20261128T231500123Z.surql.gz")
+                .expect("should parse ms timestamp");
+        assert_eq!(
+            dt.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+            "2026-11-28T23:15:00.123Z"
+        );
 
         let dt2 = parse_snapshot_timestamp("snapshots/overseer-20261128T231500Z.surql.gz")
             .expect("should parse sec timestamp");
-        assert_eq!(dt2.format("%Y-%m-%dT%H:%M:%SZ").to_string(), "2026-11-28T23:15:00Z");
+        assert_eq!(
+            dt2.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            "2026-11-28T23:15:00Z"
+        );
     }
 
     #[test]

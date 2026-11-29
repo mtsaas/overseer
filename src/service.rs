@@ -209,7 +209,11 @@ impl OverseerService {
         }
         let name = normalize_tag(&input.name)?;
         self.store
-            .upsert_approved_tag(name, input.description.trim().to_string(), principal.id.clone())
+            .upsert_approved_tag(
+                name,
+                input.description.trim().to_string(),
+                principal.id.clone(),
+            )
             .await
     }
 
@@ -812,9 +816,15 @@ impl OverseerService {
 
         let note = if input.resolution_note.trim().is_empty() {
             match input.action {
-                ConflictResolutionAction::KeepA => format!("Kept '{}', retired '{}'", post_a.id, post_b.id),
-                ConflictResolutionAction::KeepB => format!("Kept '{}', retired '{}'", post_b.id, post_a.id),
-                ConflictResolutionAction::ApproveBoth => "Approved both principles as non-conflicting".into(),
+                ConflictResolutionAction::KeepA => {
+                    format!("Kept '{}', retired '{}'", post_a.id, post_b.id)
+                }
+                ConflictResolutionAction::KeepB => {
+                    format!("Kept '{}', retired '{}'", post_b.id, post_a.id)
+                }
+                ConflictResolutionAction::ApproveBoth => {
+                    "Approved both principles as non-conflicting".into()
+                }
             }
         } else {
             validate_reason(&input.resolution_note)?

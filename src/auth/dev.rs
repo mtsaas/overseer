@@ -1,6 +1,8 @@
 use async_trait::async_trait;
 
-use crate::auth::{AuthError, AuthProvider, AuthorityLevel, OAuthProtectedResourceMetadata, Principal};
+use crate::auth::{
+    AuthError, AuthProvider, AuthorityLevel, OAuthProtectedResourceMetadata, Principal,
+};
 
 /// Opt-in local development [`AuthProvider`] for running Overseer locally without
 /// provisioning a Microsoft Entra ID tenant.

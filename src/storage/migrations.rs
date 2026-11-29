@@ -112,7 +112,9 @@ async fn ensure_migration_table(db: &Surreal<Any>) -> Result<(), DomainError> {
 }
 
 /// Lists all migrations recorded in `_schema_migration` in ascending version order.
-pub async fn list_applied_migrations(db: &Surreal<Any>) -> Result<Vec<AppliedMigration>, DomainError> {
+pub async fn list_applied_migrations(
+    db: &Surreal<Any>,
+) -> Result<Vec<AppliedMigration>, DomainError> {
     ensure_migration_table(db).await?;
     let mut resp = db
         .query(format!(

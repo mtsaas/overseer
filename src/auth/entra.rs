@@ -433,10 +433,7 @@ impl AuthProvider for EntraAuthProvider {
         let _ = claims.iss; // already validated by jsonwebtoken
 
         let subject_id = claims.oid.unwrap_or(claims.sub);
-        let email = claims
-            .email
-            .or(claims.preferred_username)
-            .or(claims.upn);
+        let email = claims.email.or(claims.preferred_username).or(claims.upn);
         let display_name = claims
             .name
             .or_else(|| email.clone())
@@ -447,12 +444,8 @@ impl AuthProvider for EntraAuthProvider {
             .as_deref()
             .is_some_and(|t| t.eq_ignore_ascii_case("app"));
 
-        let authority = self.resolve_authority(
-            &subject_id,
-            email.as_deref(),
-            &claims.roles,
-            &claims.groups,
-        );
+        let authority =
+            self.resolve_authority(&subject_id, email.as_deref(), &claims.roles, &claims.groups);
 
         Ok(Principal {
             id: subject_id,

@@ -294,9 +294,9 @@ impl OverseerConfig {
                     e.scopes = v;
                 }
                 if let Ok(v) = std::env::var("ENTRA_JWKS_CACHE_TTL_SECS") {
-                    e.jwks_cache_ttl_secs = v.parse().with_context(|| {
-                        format!("invalid ENTRA_JWKS_CACHE_TTL_SECS '{v}'")
-                    })?;
+                    e.jwks_cache_ttl_secs = v
+                        .parse()
+                        .with_context(|| format!("invalid ENTRA_JWKS_CACHE_TTL_SECS '{v}'"))?;
                 }
             }
 
@@ -359,10 +359,9 @@ impl OverseerConfig {
         if let Ok(v) = std::env::var("OVERSEER_BACKUP_AZURE_PREFIX") {
             cfg.backup.azure.prefix = v;
         }
-        if let Some(v) = first_non_empty_env(&[
-            "OVERSEER_BACKUP_AZURE_ENDPOINT",
-            "AZURE_STORAGE_ENDPOINT",
-        ]) {
+        if let Some(v) =
+            first_non_empty_env(&["OVERSEER_BACKUP_AZURE_ENDPOINT", "AZURE_STORAGE_ENDPOINT"])
+        {
             cfg.backup.azure.endpoint = Some(v);
         }
         if let Some(v) = env_bool("OVERSEER_BACKUP_AZURE_ALLOW_HTTP")? {

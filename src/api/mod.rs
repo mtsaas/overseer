@@ -70,7 +70,9 @@ async fn healthz_handler(State(state): State<AppState>) -> impl IntoResponse {
     let (provider, model, dims) = state.service.embedder_info();
     let (dec_provider, dec_model) = state.service.decision_info();
     let backup = match state.backup_status.as_ref() {
-        Some(tracker) => serde_json::to_value(tracker.snapshot()).unwrap_or_else(|_| json!({ "enabled": true })),
+        Some(tracker) => {
+            serde_json::to_value(tracker.snapshot()).unwrap_or_else(|_| json!({ "enabled": true }))
+        }
         None => json!({ "enabled": false }),
     };
     Json(json!({

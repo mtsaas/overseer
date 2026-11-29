@@ -217,9 +217,7 @@ impl From<PostRow> for Post {
             last_collision_at: r.last_collision_at.as_deref().map(parse_dt),
             embedding_provider: r.embedding_provider,
             embedding_model: r.embedding_model,
-            embedding_dimensions: r
-                .embedding_dimensions
-                .and_then(|d| usize::try_from(d).ok()),
+            embedding_dimensions: r.embedding_dimensions.and_then(|d| usize::try_from(d).ok()),
         }
     }
 }
@@ -347,7 +345,10 @@ impl SurrealStore {
         defer_embedding_index: bool,
     ) -> Result<Self, DomainError> {
         let db = any::connect(endpoint).await.map_err(map_err)?;
-        db.use_ns(namespace).use_db(database).await.map_err(map_err)?;
+        db.use_ns(namespace)
+            .use_db(database)
+            .await
+            .map_err(map_err)?;
 
         let store = Self {
             db,
@@ -1032,7 +1033,7 @@ impl SurrealStore {
         user_id: &str,
         value: i8,
     ) -> Result<VoteResult, DomainError> {
-        if !matches!(value, -1 | 0 | 1) {
+        if !matches!(value, -1..=1) {
             return Err(DomainError::InvalidVote(value));
         }
         if self.get_post(post_id).await?.is_none() {
@@ -1188,7 +1189,8 @@ impl SurrealStore {
             resolved_at: None,
         };
 
-        let sql = format!("CREATE type::record('conflict', $cid) CONTENT $row RETURN {CONFLICT_FIELDS};");
+        let sql =
+            format!("CREATE type::record('conflict', $cid) CONTENT $row RETURN {CONFLICT_FIELDS};");
         let mut resp = self
             .db
             .query(sql)
@@ -1210,7 +1212,8 @@ impl SurrealStore {
     }
 
     pub async fn get_conflict(&self, conflict_id: &str) -> Result<Option<Conflict>, DomainError> {
-        let sql = format!("SELECT {CONFLICT_FIELDS} FROM conflict WHERE conflict_id = $id LIMIT 1;");
+        let sql =
+            format!("SELECT {CONFLICT_FIELDS} FROM conflict WHERE conflict_id = $id LIMIT 1;");
         let mut resp = self
             .db
             .query(sql)
@@ -1241,7 +1244,8 @@ impl SurrealStore {
                     .map_err(map_err)?
             }
             None => {
-                let sql = format!("SELECT {CONFLICT_FIELDS} FROM conflict ORDER BY created_at DESC;");
+                let sql =
+                    format!("SELECT {CONFLICT_FIELDS} FROM conflict ORDER BY created_at DESC;");
                 self.db
                     .query(sql)
                     .await

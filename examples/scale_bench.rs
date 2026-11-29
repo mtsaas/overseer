@@ -30,20 +30,59 @@ use overseer::storage::{NewPostRecord, SurrealStore};
 use serde::Serialize;
 
 const TOPICS: &[&str] = &[
-    "postgres", "migrations", "transactions", "connection-pooling", "indexes",
-    "rust", "tokio", "async", "channels", "backpressure",
-    "kubernetes", "helm", "ingress", "pod-disruption", "autoscaling",
-    "typescript", "react", "vite", "ssr", "caching",
-    "oauth", "entra-id", "jwt", "jwks", "rbac",
-    "observability", "tracing", "opentelemetry", "metrics", "alerts",
-    "grpc", "protobuf", "retries", "idempotency", "circuit-breakers",
-    "ci-cd", "docker", "artifacts", "feature-flags", "rollbacks",
+    "postgres",
+    "migrations",
+    "transactions",
+    "connection-pooling",
+    "indexes",
+    "rust",
+    "tokio",
+    "async",
+    "channels",
+    "backpressure",
+    "kubernetes",
+    "helm",
+    "ingress",
+    "pod-disruption",
+    "autoscaling",
+    "typescript",
+    "react",
+    "vite",
+    "ssr",
+    "caching",
+    "oauth",
+    "entra-id",
+    "jwt",
+    "jwks",
+    "rbac",
+    "observability",
+    "tracing",
+    "opentelemetry",
+    "metrics",
+    "alerts",
+    "grpc",
+    "protobuf",
+    "retries",
+    "idempotency",
+    "circuit-breakers",
+    "ci-cd",
+    "docker",
+    "artifacts",
+    "feature-flags",
+    "rollbacks",
 ];
 
 const ACTIONS: &[&str] = &[
-    "Always enforce", "Prefer using", "Never bypass", "Require explicit",
-    "Validate before", "Pin versions for", "Emit structured logs on",
-    "Add timeout budgets to", "Isolate failures in", "Run expand-and-contract for",
+    "Always enforce",
+    "Prefer using",
+    "Never bypass",
+    "Require explicit",
+    "Validate before",
+    "Pin versions for",
+    "Emit structured logs on",
+    "Add timeout budgets to",
+    "Isolate failures in",
+    "Run expand-and-contract for",
 ];
 
 const PATTERNS: &[&str] = &[
@@ -70,7 +109,7 @@ const TAGS: &[&str] = &[
 ];
 
 const REPOS: &[&str] = &[
-    "acme/core-api",       // dense repo (~30% of posts)
+    "acme/core-api", // dense repo (~30% of posts)
     "acme/web-frontend",
     "acme/billing-svc",
     "acme/auth-gateway",
@@ -150,12 +189,11 @@ fn summarize_latencies(mut samples_ms: Vec<f64>) -> LatencyStats {
 fn current_rss_mb() -> f64 {
     let pid = std::process::id().to_string();
     let out = Command::new("ps").args(["-o", "rss=", "-p", &pid]).output();
-    if let Ok(output) = out {
-        if let Ok(s) = String::from_utf8(output.stdout) {
-            if let Ok(kb) = s.trim().parse::<f64>() {
-                return kb / 1024.0;
-            }
-        }
+    if let Ok(output) = out
+        && let Ok(s) = String::from_utf8(output.stdout)
+        && let Ok(kb) = s.trim().parse::<f64>()
+    {
+        return kb / 1024.0;
     }
     0.0
 }
@@ -227,9 +265,7 @@ fn synthetic_query(idx: usize) -> String {
 }
 
 fn parse_arg(args: &[String], flag: &str) -> Option<String> {
-    args.windows(2)
-        .find(|w| w[0] == flag)
-        .map(|w| w[1].clone())
+    args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
 }
 
 #[tokio::main]
@@ -314,7 +350,9 @@ async fn main() -> anyhow::Result<()> {
         for i in current_count..target {
             let (body, repo, tags) = synthetic_post(i);
             let embed_text = format!("{body} {}", tags.join(" "));
-            let vec = embedder.embed(&embed_text, EmbedInputType::Document).await?;
+            let vec = embedder
+                .embed(&embed_text, EmbedInputType::Document)
+                .await?;
             store
                 .create_post(NewPostRecord {
                     body,

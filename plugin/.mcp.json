@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "overseer": {
+      "type": "http",
+      "url": "${OVERSEER_URL:-http://localhost:8080}/mcp",
+      "headers": {
+        "Authorization": "Bearer ${OVERSEER_BEARER_TOKEN}"
+      }
+    }
+  }
+}

@@ -1,0 +1,113 @@
+# Overseer — Collective Engineering Memory Configuration (Single-Project)
+
+[server]
+bind = "0.0.0.0:8080"
+public_url = "https://overseer.example.com"
+
+[storage]
+# Embedded pure-Rust SurrealKV persistence (single-binary deployment):
+endpoint = "surrealkv://./overseer-data"
+# Or ephemeral in-memory for testing: "mem://"
+# Or remote SurrealDB cluster: "ws://127.0.0.1:8000"
+namespace = "overseer"
+database = "memory"
+
+[embedding]
+# Supported providers:
+# - "openai"    (text-embedding-3-small, text-embedding-3-large; uses OPENAI_API_KEY)
+# - "anthropic" (Voyage AI: voyage-4, voyage-code-4; uses VOYAGE_API_KEY)
+# - "local"     (offline deterministic hash embedder for local testing)
+provider = "openai"
+model = "text-embedding-3-small"
+# api_key = "..."     # Prefer setting via OPENAI_API_KEY / VOYAGE_API_KEY
+# base_url = "..."    # Optional enterprise gateway override
+# dimensions = 1536
+
+[decision]
+# Server-side decision model for auto-tagging, repeat-correction collision detection,
+# and automatic semantic conflict detection on `publish`:
+# - "openai" (OpenAI Decisions API POST /v1/decisions with gpt-6-luna; uses OPENAI_API_KEY)
+# - "local"  (offline heuristic fallback for local dev / tests)
+provider = "openai"
+model = "gpt-6-luna"
+timeout_ms = 5000
+# base_url = "https://api.openai.com/v1"
+
+[auth]
+# Production mode: "entra" (Microsoft Entra ID OIDC / JWKS)
+# Local dev mode:  "dev"   (accepts "dev:<user>:<admin|authoritative|contributor>[:agent]")
+mode = "entra"
+
+[auth.entra]
+tenant_id = "00000000-0000-0000-0000-000000000000"
+client_id = "11111111-1111-1111-1111-111111111111"
+# Optional explicit audience (defaults to accepting both client_id and api://{client_id})
+# audience = "api://11111111-1111-1111-1111-111111111111"
+admin_roles = ["Overseer.Admin"]
+authoritative_roles = ["Overseer.Authoritative"]
+admin_groups = []
+authoritative_groups = []
+admin_users = []
+authoritative_users = []
+scopes = ["api://11111111-1111-1111-1111-111111111111/overseer.access"]
+jwks_cache_ttl_secs = 3600
+
+[search]
+# Optional minimum cosine similarity threshold in [0.0, 1.0] applied before vote/applied re-ranking.
+# Omit to use provider-calibrated defaults (0.30 for OpenAI/Voyage, 0.12 for local hash embeddings).
+# min_similarity = 0.30
+
+[seed]
+default_tags = [
+  "architecture",
+  "security",
+  "database",
+  "api-design",
+  "testing",
+  "performance",
+  "error-handling",
+  "deployment",
+  "gotcha",
+  "conventions",
+]
+
+[backup]
+# Periodically replicate gzipped SurrealQL snapshots to Azure Blob Storage.
+enabled = false
+# Replication cadence in seconds (default: 900 = every 15 minutes).
+interval_secs = 900
+# Number of most recent snapshots to keep (0 = unlimited; default: 96 = 24h at 15m).
+retention_count = 96
+# Optional maximum snapshot age in hours before pruning (omit to disable age-based pruning).
+# retention_max_age_hours = 168
+# Run an immediate backup right after startup (default: false).
+on_startup = false
+# Flush one final backup during graceful SIGTERM/SIGINT shutdown if unbacked-up writes exist.
+on_shutdown = true
+# Skip exporting/uploading when no database writes occurred since the last successful backup.
+skip_if_unchanged = true
+# Automatically restore the latest Azure snapshot on startup if the local database is empty.
+restore_on_empty = false
+# Timeout in seconds for each backup/restore operation (default: 300).
+timeout_secs = 300
+
+[backup.azure]
+# Azure Storage account name (or set AZURE_STORAGE_ACCOUNT_NAME).
+account_name = ""
+# Azure Blob container name (or set AZURE_STORAGE_CONTAINER_NAME / AZURE_CONTAINER_NAME).
+container = ""
+# Logical blob key prefix inside the container (default: "overseer").
+prefix = "overseer"
+# Optional custom endpoint (sovereign clouds, private endpoints, or local Azurite).
+# endpoint = "http://127.0.0.1:10000/devstoreaccount1"
+# allow_http = false
+# use_emulator = false
+# use_azure_cli = false
+#
+# Authentication (recommended: AKS Workload Identity or Managed Identity — no static secret needed):
+#   - AKS Workload Identity: AZURE_FEDERATED_TOKEN_FILE + AZURE_CLIENT_ID + AZURE_TENANT_ID
+#   - Managed Identity: automatic via Azure IMDS
+#   - Service Principal: AZURE_CLIENT_ID + AZURE_CLIENT_SECRET + AZURE_TENANT_ID
+#   - SAS Token: AZURE_STORAGE_SAS_KEY
+#   - Storage Account Key: AZURE_STORAGE_ACCOUNT_KEY
+

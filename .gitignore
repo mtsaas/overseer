@@ -1,0 +1,5 @@
+/target
+/overseer-data
+overseer.toml
+.env
+.DS_Store

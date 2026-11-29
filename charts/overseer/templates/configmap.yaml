@@ -1,0 +1,157 @@
+{{- include "overseer.validateValues" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "overseer.fullname" . }}
+  labels:
+    {{- include "overseer.labels" . | nindent 4 }}
+  {{- with .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+data:
+  # Server
+  OVERSEER_BIND: {{ .Values.config.bind | quote }}
+  OVERSEER_PUBLIC_URL: {{ .Values.config.publicUrl | quote }}
+  RUST_LOG: {{ .Values.config.logLevel | quote }}
+  {{- if .Values.config.autoReindexOnMismatch }}
+  OVERSEER_AUTO_REINDEX: "true"
+  {{- end }}
+  {{- if .Values.config.reindexOnStartup }}
+  OVERSEER_REINDEX: "true"
+  {{- end }}
+
+  # Storage
+  OVERSEER_STORAGE_ENDPOINT: {{ include "overseer.storageEndpoint" . | quote }}
+  OVERSEER_STORAGE_NAMESPACE: {{ .Values.config.storage.namespace | quote }}
+  OVERSEER_STORAGE_DATABASE: {{ .Values.config.storage.database | quote }}
+
+  {{- if .Values.config.surrealdb.maxMemtableSize }}
+  SURREAL_SURREALKV_MAX_MEMTABLE_SIZE: {{ .Values.config.surrealdb.maxMemtableSize | quote }}
+  {{- end }}
+  {{- if .Values.config.surrealdb.blockCacheCapacity }}
+  SURREAL_SURREALKV_BLOCK_CACHE_CAPACITY: {{ .Values.config.surrealdb.blockCacheCapacity | quote }}
+  {{- end }}
+  {{- if .Values.config.surrealdb.hnswCacheSize }}
+  SURREAL_HNSW_CACHE_SIZE: {{ .Values.config.surrealdb.hnswCacheSize | quote }}
+  {{- end }}
+  {{- if .Values.config.surrealdb.memoryThreshold }}
+  SURREAL_MEMORY_THRESHOLD: {{ .Values.config.surrealdb.memoryThreshold | quote }}
+  {{- end }}
+
+  # Embeddings
+  OVERSEER_EMBEDDING_PROVIDER: {{ .Values.config.embedding.provider | quote }}
+  {{- if .Values.config.embedding.model }}
+  OVERSEER_EMBEDDING_MODEL: {{ .Values.config.embedding.model | quote }}
+  {{- end }}
+  {{- if .Values.config.embedding.baseUrl }}
+  OVERSEER_EMBEDDING_BASE_URL: {{ .Values.config.embedding.baseUrl | quote }}
+  {{- end }}
+  {{- if not (kindIs "invalid" .Values.config.embedding.dimensions) }}
+  OVERSEER_EMBEDDING_DIMENSIONS: {{ .Values.config.embedding.dimensions | quote }}
+  {{- end }}
+
+  # Decision model
+  OVERSEER_DECISION_PROVIDER: {{ .Values.config.decision.provider | quote }}
+  {{- if .Values.config.decision.model }}
+  OVERSEER_DECISION_MODEL: {{ .Values.config.decision.model | quote }}
+  {{- end }}
+  {{- if .Values.config.decision.baseUrl }}
+  OVERSEER_DECISION_BASE_URL: {{ .Values.config.decision.baseUrl | quote }}
+  {{- end }}
+  {{- if not (kindIs "invalid" .Values.config.decision.timeoutMs) }}
+  OVERSEER_DECISION_TIMEOUT_MS: {{ .Values.config.decision.timeoutMs | quote }}
+  {{- end }}
+
+  # Search
+  {{- if not (kindIs "invalid" .Values.config.search.minSimilarity) }}
+  OVERSEER_MIN_SIMILARITY: {{ .Values.config.search.minSimilarity | quote }}
+  {{- end }}
+
+  # Starter pre-approved hashtags
+  {{- if .Values.config.seedTags }}
+  OVERSEER_SEED_TAGS: {{ join "," .Values.config.seedTags | quote }}
+  {{- end }}
+
+  # Authentication
+  OVERSEER_AUTH_MODE: {{ .Values.config.auth.mode | quote }}
+  {{- if eq .Values.config.auth.mode "entra" }}
+  {{- with .Values.config.auth.entra }}
+  {{- if .tenantId }}
+  ENTRA_TENANT_ID: {{ .tenantId | quote }}
+  {{- end }}
+  {{- if .clientId }}
+  ENTRA_CLIENT_ID: {{ .clientId | quote }}
+  {{- end }}
+  {{- if .audience }}
+  ENTRA_AUDIENCE: {{ .audience | quote }}
+  {{- end }}
+  {{- if .authorityHost }}
+  ENTRA_AUTHORITY_HOST: {{ .authorityHost | quote }}
+  {{- end }}
+  {{- if .jwksUri }}
+  ENTRA_JWKS_URI: {{ .jwksUri | quote }}
+  {{- end }}
+  {{- if .adminRoles }}
+  ENTRA_ADMIN_ROLES: {{ join "," .adminRoles | quote }}
+  {{- end }}
+  {{- if .authoritativeRoles }}
+  ENTRA_AUTHORITATIVE_ROLES: {{ join "," .authoritativeRoles | quote }}
+  {{- end }}
+  {{- if .adminGroups }}
+  ENTRA_ADMIN_GROUPS: {{ join "," .adminGroups | quote }}
+  {{- end }}
+  {{- if .authoritativeGroups }}
+  ENTRA_AUTHORITATIVE_GROUPS: {{ join "," .authoritativeGroups | quote }}
+  {{- end }}
+  {{- if .authoritativeUsers }}
+  ENTRA_AUTHORITATIVE_USERS: {{ join "," .authoritativeUsers | quote }}
+  {{- end }}
+  {{- if .adminUsers }}
+  ENTRA_ADMIN_USERS: {{ join "," .adminUsers | quote }}
+  {{- end }}
+  {{- if .scopes }}
+  ENTRA_SCOPES: {{ join "," .scopes | quote }}
+  {{- end }}
+  {{- if .jwksCacheTtlSecs }}
+  ENTRA_JWKS_CACHE_TTL_SECS: {{ .jwksCacheTtlSecs | quote }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
+
+  # Periodic Azure Blob Storage backups
+  {{- with .Values.config.backup }}
+  OVERSEER_BACKUP_ENABLED: {{ .enabled | quote }}
+  {{- if .enabled }}
+  OVERSEER_BACKUP_INTERVAL_SECS: {{ .intervalSecs | quote }}
+  OVERSEER_BACKUP_RETENTION_COUNT: {{ .retentionCount | quote }}
+  {{- if not (kindIs "invalid" .retentionMaxAgeHours) }}
+  OVERSEER_BACKUP_RETENTION_MAX_AGE_HOURS: {{ .retentionMaxAgeHours | quote }}
+  {{- end }}
+  OVERSEER_BACKUP_ON_STARTUP: {{ .onStartup | quote }}
+  OVERSEER_BACKUP_ON_SHUTDOWN: {{ .onShutdown | quote }}
+  OVERSEER_BACKUP_SKIP_IF_UNCHANGED: {{ .skipIfUnchanged | quote }}
+  OVERSEER_BACKUP_RESTORE_ON_EMPTY: {{ .restoreOnEmpty | quote }}
+  OVERSEER_BACKUP_TIMEOUT_SECS: {{ .timeoutSecs | quote }}
+  {{- with .azure }}
+  {{- if .accountName }}
+  OVERSEER_BACKUP_AZURE_ACCOUNT_NAME: {{ .accountName | quote }}
+  {{- end }}
+  {{- if .container }}
+  OVERSEER_BACKUP_AZURE_CONTAINER: {{ .container | quote }}
+  {{- end }}
+  {{- if .prefix }}
+  OVERSEER_BACKUP_AZURE_PREFIX: {{ .prefix | quote }}
+  {{- end }}
+  {{- if .endpoint }}
+  OVERSEER_BACKUP_AZURE_ENDPOINT: {{ .endpoint | quote }}
+  {{- end }}
+  {{- if .allowHttp }}
+  OVERSEER_BACKUP_AZURE_ALLOW_HTTP: "true"
+  {{- end }}
+  {{- if .useEmulator }}
+  OVERSEER_BACKUP_AZURE_USE_EMULATOR: "true"
+  {{- end }}
+  {{- end }}
+  {{- end }}
+  {{- end }}

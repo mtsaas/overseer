@@ -1,0 +1,12 @@
+{
+  "name": "overseer-memory",
+  "version": "0.1.0",
+  "description": "Continuously evolving collective engineering memory plugin for Overseer: captures human expertise, architectural decisions, and established patterns through everyday agent interactions so every correction improves future decisions and promotes architectural consistency.",
+  "author": {
+    "name": "Overseer"
+  },
+  "keywords": ["memory", "mcp", "team-knowledge", "engineering-guidance", "surrealdb"],
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "mcpServers": "./.mcp.json"
+}

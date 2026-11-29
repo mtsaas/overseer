@@ -1,0 +1,19 @@
+apiVersion: v2
+name: overseer
+description: Continuously evolving collective engineering memory for AI agents and engineering teams (SurrealDB + MCP + Embedded Review Inbox)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.26.0-0"
+keywords:
+  - mcp
+  - ai-agents
+  - surrealdb
+  - vector-search
+  - knowledge-base
+  - overseer
+home: https://github.com/mtsaas/overseer
+sources:
+  - https://github.com/mtsaas/overseer
+maintainers:
+  - name: Overseer Maintainers

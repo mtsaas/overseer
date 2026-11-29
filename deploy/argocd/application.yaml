@@ -1,0 +1,163 @@
+# Example Argo CD Application deploying Overseer via the bundled Helm chart.
+#
+# Recommended GitOps pattern:
+#   - Store no API keys in Git; bind `secrets.existingSecret` to a Secret managed by
+#     External Secrets Operator, Azure Key Vault CSI, or Sealed Secrets.
+#   - Use AKS Workload Identity for Azure Blob Storage backup replication (zero static storage keys).
+#   - Enable `config.autoReindexOnMismatch: true` so changing `config.embedding.model` or
+#     `config.embedding.dimensions` in Git is a single declarative commit (no-op on later restarts).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: overseer
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mtsaas/overseer.git
+    targetRevision: main
+    path: charts/overseer
+    helm:
+      # Keep releaseName aligned with metadata.name (or omit it) so `app.kubernetes.io/instance`
+      # stays consistent with Argo CD's default instance label tracking.
+      releaseName: overseer
+      skipTests: true
+      valuesObject:
+        image:
+          repository: ghcr.io/mtsaas/overseer
+          tag: "0.1.0"
+          # Prefer immutable digests in production GitOps repos:
+          # digest: "sha256:..."
+
+        # Ensure the ExternalSecret in extraObjects (wave 0) syncs before the StatefulSet (wave 1).
+        statefulSetAnnotations:
+          argocd.argoproj.io/sync-wave: "1"
+
+        serviceAccount:
+          create: true
+          automount: false
+          annotations:
+            # AKS Workload Identity (User-Assigned Managed Identity with Storage Blob Data Contributor)
+            azure.workload.identity/client-id: "00000000-0000-0000-0000-000000000000"
+
+        podLabels:
+          azure.workload.identity/use: "true"
+
+        persistence:
+          enabled: true
+          storageClassName: managed-csi-premium
+          volumeMode: Filesystem
+          size: 10Gi
+          retentionPolicy:
+            enabled: true
+            whenDeleted: Retain
+            whenScaled: Retain
+
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+
+        config:
+          publicUrl: https://overseer.example.com
+          autoReindexOnMismatch: true
+
+          embedding:
+            provider: openai
+            model: text-embedding-3-small
+            # dimensions: 512
+
+          decision:
+            provider: openai
+            model: gpt-6-luna
+
+          auth:
+            mode: entra
+            entra:
+              tenantId: "00000000-0000-0000-0000-000000000000"
+              clientId: "11111111-1111-1111-1111-111111111111"
+              adminRoles:
+                - Overseer.Admin
+              authoritativeRoles:
+                - Overseer.Authoritative
+
+          backup:
+            enabled: true
+            intervalSecs: 900
+            retentionCount: 96
+            retentionMaxAgeHours: 168
+            onShutdown: true
+            skipIfUnchanged: true
+            restoreOnEmpty: true
+            azure:
+              accountName: yourstorageaccount
+              container: overseer-backups
+              prefix: prod/overseer
+
+        secrets:
+          existingSecret: overseer-api-keys
+
+        ingress:
+          enabled: true
+          className: nginx
+          annotations:
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+            # Keep Streamable HTTP MCP / SSE connections open without premature ingress timeouts
+            nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+            nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+          hosts:
+            - host: overseer.example.com
+              paths:
+                - path: /
+                  pathType: Prefix
+          tls:
+            - secretName: overseer-tls
+              hosts:
+                - overseer.example.com
+
+        # Optional: render ExternalSecret in wave 0 alongside the release
+        # extraObjects:
+        #   - apiVersion: external-secrets.io/v1beta1
+        #     kind: ExternalSecret
+        #     metadata:
+        #       name: overseer-api-keys
+        #       annotations:
+        #         argocd.argoproj.io/sync-wave: "0"
+        #     spec:
+        #       refreshInterval: 1h
+        #       secretStoreRef:
+        #         name: azure-keyvault
+        #         kind: ClusterSecretStore
+        #       target:
+        #         name: overseer-api-keys
+        #       data:
+        #         - secretKey: OPENAI_API_KEY
+        #           remoteRef:
+        #             key: overseer-openai-api-key
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: overseer
+
+  # Prevent false OutOfSync diffs from Kubernetes-defaulted fields on StatefulSet volumeClaimTemplates
+  ignoreDifferences:
+    - group: apps
+      kind: StatefulSet
+      jqPathExpressions:
+        - .spec.volumeClaimTemplates[].apiVersion
+        - .spec.volumeClaimTemplates[].kind
+        - .spec.volumeClaimTemplates[].status
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true

@@ -1,0 +1,59 @@
+Overseer has been deployed!
+
+  Release:   {{ .Release.Name }}
+  Namespace: {{ .Release.Namespace }}
+  Storage:   {{ include "overseer.storageEndpoint" . }}
+  Embedding: {{ .Values.config.embedding.provider }} ({{ .Values.config.embedding.model | default "default" }})
+  Decision:  {{ .Values.config.decision.provider }} ({{ .Values.config.decision.model | default "default" }})
+  Auth Mode: {{ .Values.config.auth.mode }}
+{{- if .Values.config.backup.enabled }}
+  Backups:   azure://{{ .Values.config.backup.azure.accountName | default "custom-endpoint" }}/{{ .Values.config.backup.azure.container }}/{{ .Values.config.backup.azure.prefix }} (every {{ .Values.config.backup.intervalSecs }}s, keep {{ .Values.config.backup.retentionCount }})
+{{- else }}
+  Backups:   disabled
+{{- end }}
+
+1. Access Overseer:
+{{- if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+  - Review UI:    http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}/review
+  - MCP Endpoint: http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}/mcp
+{{- end }}
+{{- else if contains "ClusterIP" .Values.service.type }}
+  Run port-forward locally:
+    kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "overseer.fullname" . }} 8080:{{ .Values.service.port }}
+
+  Then open:
+    - Review UI:    http://localhost:8080/review
+    - MCP Endpoint: http://localhost:8080/mcp
+    - Health Check: http://localhost:8080/readyz
+{{- else if contains "LoadBalancer" .Values.service.type }}
+  Obtain the external address (may take a minute):
+    kubectl --namespace {{ .Release.Namespace }} get svc {{ include "overseer.fullname" . }} -w
+{{- else if contains "NodePort" .Values.service.type }}
+  export NODE_PORT=$(kubectl get --namespace {{ .Release.Namespace }} -o jsonpath="{.spec.ports[0].nodePort}" services {{ include "overseer.fullname" . }})
+  export NODE_IP=$(kubectl get nodes --namespace {{ .Release.Namespace }} -o jsonpath="{.items[0].status.addresses[0].address}")
+  echo "http://$NODE_IP:$NODE_PORT/review"
+{{- end }}
+
+2. Verify deployment health:
+    helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+{{- if eq .Values.config.auth.mode "dev" }}
+
+[WARNING] config.auth.mode is set to "dev". Do NOT expose dev auth in production!
+{{- end }}
+{{- if and (eq .Values.config.auth.mode "entra") (or (not .Values.config.auth.entra.tenantId) (not .Values.config.auth.entra.clientId)) }}
+
+[ACTION REQUIRED] config.auth.mode is "entra" but config.auth.entra.tenantId / clientId are empty.
+  Set them before the pod starts or Overseer will exit on boot.
+{{- end }}
+{{- if and (ne .Values.config.embedding.provider "local") (not (include "overseer.secretName" .)) (not .Values.extraEnvFrom) }}
+
+[ACTION REQUIRED] No API key secret is configured for embedding provider "{{ .Values.config.embedding.provider }}".
+  Set secrets.existingSecret (recommended) or secrets.openaiApiKey / secrets.voyageApiKey.
+{{- end }}
+{{- if .Values.config.reindexOnStartup }}
+
+[REMINDER] config.reindexOnStartup is enabled (OVERSEER_REINDEX=true).
+  After the pod finishes re-embedding and becomes Ready, set config.reindexOnStartup=false
+  so future restarts do not re-embed your entire database on every boot.
+{{- end }}

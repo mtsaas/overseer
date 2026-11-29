@@ -1,0 +1,22 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "overseer",
+            "tool": "hook_context",
+            "input": {
+              "event": "UserPromptSubmit",
+              "session_id": "${session_id}",
+              "prompt": "${prompt}"
+            },
+            "timeout": 5,
+            "statusMessage": "Checking Overseer team memory..."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,1538 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Overseer — Principle Review Inbox</title>
+  <style>
+    :root {
+      --bg: #f6f5f1;
+      --surface: #ffffff;
+      --surface-muted: #f0eee7;
+      --border: #e3e0d6;
+      --border-strong: #cfcbb9;
+      --text: #1c1b18;
+      --text-muted: #66635b;
+      --conflict: #c2410c;
+      --conflict-bg: #fff7ed;
+      --conflict-border: #fdba74;
+      --pending: #4338ca;
+      --pending-bg: #eef2ff;
+      --pending-border: #c7d2fe;
+      --approved: #047857;
+      --approved-bg: #ecfdf5;
+      --approved-border: #a7f3d0;
+      --superseded: #57534e;
+      --superseded-bg: #f5f5f4;
+      --superseded-border: #d6d3d1;
+      --collision: #b45309;
+      --collision-bg: #fef3c7;
+      --accent: #1c1b18;
+      --radius: 12px;
+      --shadow: 0 1px 2px rgba(28, 27, 24, 0.05), 0 4px 12px rgba(28, 27, 24, 0.04);
+      --shadow-hover: 0 4px 18px rgba(28, 27, 24, 0.09);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(246, 245, 241, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--text);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      font-weight: 800;
+    }
+    .brand-sub {
+      font-weight: 500;
+      font-size: 12px;
+      color: var(--text-muted);
+      padding-left: 8px;
+      border-left: 1px solid var(--border-strong);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      flex: 1;
+      justify-content: flex-end;
+    }
+
+    .search-box {
+      position: relative;
+      min-width: 220px;
+      max-width: 340px;
+      flex: 1;
+    }
+    .search-box input {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-size: 13px;
+      color: var(--text);
+      outline: none;
+    }
+    .search-box input:focus { border-color: var(--text); }
+
+    button, .btn {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover:not(:disabled) { background: var(--surface-muted); border-color: #b7b2a0; }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--text); color: #fff; border-color: var(--text); }
+    .btn-primary:hover:not(:disabled) { background: #34322d; border-color: #34322d; }
+    .btn-approve { background: var(--approved-bg); color: var(--approved); border-color: var(--approved-border); }
+    .btn-approve:hover:not(:disabled) { background: #d1fae5; }
+    .btn-reject { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+    .btn-reject:hover:not(:disabled) { background: #fee2e2; }
+    .btn-sm { padding: 4px 9px; font-size: 12px; border-radius: 7px; }
+
+    .user-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .role-badge {
+      text-transform: uppercase;
+      font-size: 10px;
+      letter-spacing: 0.05em;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .role-badge.admin { background: #1c1b18; color: #fff; }
+    .role-badge.authoritative { background: var(--pending-bg); color: var(--pending); }
+
+    .tag-filter-bar {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 8px 24px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .tag-chip {
+      font-size: 12px;
+      font-weight: 500;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .tag-chip:hover { border-color: var(--border-strong); color: var(--text); }
+    .tag-chip.active { background: var(--text); color: #fff; border-color: var(--text); }
+
+    main {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px 24px 72px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .lane {
+      background: rgba(255, 255, 255, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px 22px;
+    }
+    .lane[data-lane="conflicts"] { background: linear-gradient(180deg, rgba(255, 247, 237, 0.72), rgba(255, 255, 255, 0.72)); border-color: var(--conflict-border); }
+    .lane[data-lane="pending"] { background: linear-gradient(180deg, rgba(238, 242, 255, 0.6), rgba(255, 255, 255, 0.72)); border-color: var(--pending-border); }
+    .lane[data-lane="approved"] { background: rgba(255, 255, 255, 0.52); }
+    .lane[data-lane="search"] { background: linear-gradient(180deg, rgba(236, 254, 255, 0.55), rgba(255, 255, 255, 0.78)); border-color: #a5f3fc; }
+
+    .lane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .lane-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .lane-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+    .lane-dot.conflicts { background: var(--conflict); }
+    .lane-dot.pending { background: var(--pending); }
+    .lane-dot.approved { background: var(--approved); }
+    .lane-dot.superseded { background: var(--superseded); }
+    .lane-dot.search { background: #0891b2; }
+
+    .lane-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .lane-count {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .lane-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Pinterest-style responsive masonry mosaic grid */
+    .masonry {
+      column-width: 310px;
+      column-gap: 16px;
+    }
+    .card {
+      break-inside: avoid;
+      display: inline-block;
+      width: 100%;
+      margin-bottom: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 16px;
+      box-shadow: var(--shadow);
+      transition: box-shadow 0.16s ease, transform 0.16s ease;
+    }
+    .card:hover {
+      box-shadow: var(--shadow-hover);
+      transform: translateY(-1px);
+    }
+
+    .card-body {
+      font-size: 14.5px;
+      font-weight: 500;
+      color: var(--text);
+      margin: 0 0 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .tags-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 12px;
+    }
+    .pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      color: var(--text-muted);
+    }
+    .pill.live { background: var(--approved-bg); color: var(--approved); border: 1px solid var(--approved-border); }
+    .pill.proposed { background: var(--pending-bg); color: var(--pending); border: 1px solid var(--pending-border); }
+    .pill.collision { background: var(--collision-bg); color: var(--collision); cursor: pointer; border: 1px solid #fcd34d; }
+    .pill.source { background: var(--conflict-bg); color: var(--conflict); border: 1px solid var(--conflict-border); }
+    .pill.repo { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; }
+    .pill.sim { background: #ecfeff; color: #0e7490; border: 1px solid #a5f3fc; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; }
+    .pill.score { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; }
+    .pill.boost { background: #faf5ff; color: #7e22ce; border: 1px solid #e9d5ff; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; }
+    .repo-select {
+      padding: 7px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 500;
+      max-width: 210px;
+      cursor: pointer;
+    }
+    .search-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+    .search-grid .card { margin-bottom: 0; }
+    .search-score-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px dashed var(--border);
+    }
+    .rank-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 6px;
+      background: var(--text);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .search-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .search-controls label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .card-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      padding-top: 10px;
+      border-top: 1px solid var(--surface-muted);
+    }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .vote-group {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    .vote-btn {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      padding: 4px 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .vote-btn:hover:not(:disabled) { background: var(--surface-muted); color: var(--text); }
+    .vote-btn.active-up { background: var(--approved-bg); color: var(--approved); }
+    .vote-btn.active-down { background: #fef2f2; color: #b91c1c; }
+    .vote-score {
+      min-width: 26px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 0 4px;
+    }
+
+    /* Conflict comparison cards */
+    .conflict-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 600px) {
+      .conflict-grid { grid-template-columns: 1fr; }
+    }
+    .conflict-card {
+      background: var(--surface);
+      border: 1px solid var(--conflict-border);
+      border-radius: var(--radius);
+      padding: 15px 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .conflict-reason {
+      font-size: 12.5px;
+      color: var(--conflict);
+      background: var(--conflict-bg);
+      padding: 8px 10px;
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .conflict-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 560px) {
+      .conflict-pair { grid-template-columns: 1fr; }
+    }
+    .conflict-side {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: #fcfbf8;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .conflict-side.is-live {
+      border-color: var(--approved-border);
+      background: #f6fef9;
+    }
+    .conflict-side-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .conflict-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: flex-end;
+      padding-top: 8px;
+      border-top: 1px solid var(--surface-muted);
+    }
+
+    .collision-drawer {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      font-size: 12px;
+    }
+    .collision-item {
+      padding: 4px 0;
+      border-bottom: 1px dashed #fde68a;
+    }
+    .collision-item:last-child { border-bottom: 0; }
+
+    .empty-state {
+      text-align: center;
+      padding: 24px 12px;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(28, 27, 24, 0.45);
+      backdrop-filter: blur(3px);
+      display: none;
+      place-items: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      width: 100%;
+      max-width: 520px;
+      background: var(--surface);
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18);
+      padding: 20px 22px;
+    }
+    .modal h3 { margin: 0 0 6px; font-size: 17px; }
+    .modal p.sub { margin: 0 0 14px; font-size: 13px; color: var(--text-muted); }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 5px; color: var(--text-muted); }
+    .field input, .field textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      font: inherit;
+      font-size: 13.5px;
+      background: var(--surface);
+      color: var(--text);
+    }
+    .field textarea { min-height: 92px; resize: vertical; }
+    .char-count { text-align: right; font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
+    .char-count.over { color: #b91c1c; font-weight: 700; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+    .lane-config-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      background: #fcfbf8;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 70;
+      background: var(--text);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark">O</div>
+        <span>Overseer</span>
+        <span class="brand-sub">Principle Review Inbox</span>
+      </div>
+      <div class="toolbar">
+        <div class="search-box">
+          <input id="searchInput" type="search" placeholder="Semantic vector search (same as MCP search)..." />
+        </div>
+        <select id="repoFilter" class="repo-select" title="Filter by git repository" onchange="selectRepo(this.value)">
+          <option value="">All repos</option>
+          <option value="__global__">Global only</option>
+        </select>
+        <button id="btnConfigureLanes" title="Reorder or toggle swim lanes">Swim Lanes</button>
+        <button id="btnManageTags" style="display:none;">Tags</button>
+        <button id="btnNewPrinciple" class="btn-primary">+ Principle</button>
+        <div id="userPill" class="user-pill" title="Click to switch auth token">
+          <span id="userName">Not signed in</span>
+          <span id="userRole" class="role-badge">guest</span>
+        </div>
+      </div>
+    </div>
+    <div id="tagFilterBar" class="tag-filter-bar"></div>
+  </header>
+
+  <main id="lanesContainer">
+    <div class="empty-state">Sign in with a Bearer token to load the Overseer review inbox.</div>
+  </main>
+
+  <!-- Auth Modal -->
+  <div id="authModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Sign in to Overseer</h3>
+      <p class="sub" id="authSubtitle">Provide a Bearer token (Entra JWT or local dev token).</p>
+      <div id="devPresets" style="display:none; margin-bottom:12px; gap:6px; flex-wrap:wrap;"></div>
+      <div class="field">
+        <label for="tokenInput">Bearer Token</label>
+        <input id="tokenInput" type="password" placeholder="dev:clark:admin or eyJ..." />
+      </div>
+      <div class="modal-footer">
+        <button onclick="closeModal('authModal')">Cancel</button>
+        <button class="btn-primary" onclick="saveTokenAndLoad()">Connect</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Principle Modal -->
+  <div id="newModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>New Engineering Principle</h3>
+      <p class="sub">Keep it atomic (&le; 250 chars). Leave tags empty to let Overseer auto-tag.</p>
+      <div class="field">
+        <label for="newBody">Principle</label>
+        <textarea id="newBody" maxlength="250" placeholder="e.g. Always use expand-and-contract Postgres migrations so blue/green deploys stay backwards compatible."></textarea>
+        <div id="newCharCount" class="char-count">0 / 250</div>
+      </div>
+      <div class="field">
+        <label for="newRepo">Optional Git Repository (leave blank for global)</label>
+        <input id="newRepo" type="text" list="repoSuggestions" placeholder="e.g. org/repo or git remote URL" />
+        <datalist id="repoSuggestions"></datalist>
+      </div>
+      <div class="field">
+        <label>Optional Pre-Approved Tags</label>
+        <div id="newTagsPicker" class="tags-row"></div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="closeModal('newModal')">Cancel</button>
+        <button class="btn-primary" onclick="submitNewPrinciple()">Publish</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supersede Modal -->
+  <div id="supersedeModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Supersede Principle</h3>
+      <p class="sub" id="supersedeOldText"></p>
+      <input type="hidden" id="supersedeOldId" />
+      <div class="field">
+        <label for="supersedeBody">Replacement Principle (&le; 250 chars)</label>
+        <textarea id="supersedeBody" maxlength="250"></textarea>
+        <div id="supersedeCharCount" class="char-count">0 / 250</div>
+      </div>
+      <div class="field">
+        <label for="supersedeReason">Why did this change?</label>
+        <input id="supersedeReason" type="text" placeholder="e.g. Migrated from legacy table to shared DataGrid." />
+      </div>
+      <div class="modal-footer">
+        <button onclick="closeModal('supersedeModal')">Cancel</button>
+        <button class="btn-primary" onclick="submitSupersede()">Replace Principle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Configure Swim Lanes Modal -->
+  <div id="lanesModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Configure Swim Lanes</h3>
+      <p class="sub">Reorder status swim lanes top-to-bottom or toggle visibility. Saved in your browser.</p>
+      <div id="lanesConfigList"></div>
+      <div class="modal-footer">
+        <button onclick="resetLanesConfig()">Reset Defaults</button>
+        <button class="btn-primary" onclick="closeModal('lanesModal')">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manage Tags Modal (Admin) -->
+  <div id="tagsModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Pre-Approved Hashtags</h3>
+      <p class="sub">Human-curated vocabulary used by agents and Overseer's decision model.</p>
+      <div style="display:flex; gap:8px; margin-bottom:14px;">
+        <input id="newTagName" type="text" placeholder="tag-name" style="flex:1; padding:8px 10px; border-radius:9px; border:1px solid var(--border-strong);" />
+        <input id="newTagDesc" type="text" placeholder="Short description (optional)" style="flex:1.5; padding:8px 10px; border-radius:9px; border:1px solid var(--border-strong);" />
+        <button class="btn-primary" onclick="submitNewTag()">Add</button>
+      </div>
+      <div id="tagsManageList" style="max-height:260px; overflow:auto;"></div>
+      <div class="modal-footer">
+        <button class="btn-primary" onclick="closeModal('tagsModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const DEFAULT_LANES = [
+      { id: 'conflicts', label: 'In Conflict', desc: 'Contradictory pairs awaiting human resolution — higher-voted approved rule stays live', visible: true },
+      { id: 'pending', label: 'Pending', desc: 'Contributor & agent proposals awaiting approval before serving to agents', visible: true },
+      { id: 'approved', label: 'Approved', desc: 'Live authoritative principles ranked by human votes > agent applications', visible: true },
+      { id: 'superseded', label: 'Superseded', desc: 'Historical rules retired in favor of newer principles', visible: false },
+    ];
+
+    let meta = null;
+    let boardState = null;
+    let selectedTag = null;
+    let selectedRepo = '';
+    let newSelectedTags = new Set();
+    let expandedCollisions = new Set();
+    let lanesConfig = loadLanesConfig();
+    let searchTimer = null;
+    let searchSeq = 0;
+    let vectorSearchData = null;
+    let searchLoading = false;
+    let searchError = null;
+    let searchIncludeProposed = false;
+    let searchIncludeSuperseded = false;
+    let searchMinSim = null;
+
+    function loadLanesConfig() {
+      try {
+        const raw = localStorage.getItem('overseer_lanes_v1');
+        if (!raw) return structuredClone(DEFAULT_LANES);
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed) || parsed.length !== DEFAULT_LANES.length) return structuredClone(DEFAULT_LANES);
+        return parsed;
+      } catch {
+        return structuredClone(DEFAULT_LANES);
+      }
+    }
+
+    function saveLanesConfig() {
+      localStorage.setItem('overseer_lanes_v1', JSON.stringify(lanesConfig));
+    }
+
+    function getToken() {
+      return localStorage.getItem('overseer_token') || '';
+    }
+
+    function setToken(t) {
+      localStorage.setItem('overseer_token', t.trim());
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function relTime(iso) {
+      if (!iso) return '';
+      const diff = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+      if (diff < 60) return 'just now';
+      if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+      return `${Math.floor(diff / 86400)}d ago`;
+    }
+
+    async function apiFetch(path, options = {}) {
+      const token = getToken();
+      const headers = {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+      };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const resp = await fetch(path, { ...options, headers });
+      if (resp.status === 401) {
+        openAuthModal();
+        throw new Error('Unauthorized — please sign in');
+      }
+      if (resp.status === 204) return null;
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || data.message || `Request failed (${resp.status})`);
+      return data;
+    }
+
+    function openAuthModal() {
+      document.getElementById('tokenInput').value = getToken();
+      const presets = document.getElementById('devPresets');
+      if (meta && meta.auth_provider === 'dev') {
+        document.getElementById('authSubtitle').textContent = 'Local dev auth mode is active. Pick a preset or enter dev:<user>:<role>.';
+        presets.style.display = 'flex';
+        presets.innerHTML = [
+          ['Admin (Clark)', 'dev:clark:admin'],
+          ['Authoritative', 'dev:reviewer:authoritative'],
+          ['Contributor', 'dev:alex:contributor'],
+        ].map(([label, tok]) =>
+          `<button class="btn-sm" onclick="document.getElementById('tokenInput').value='${tok}'; saveTokenAndLoad();">${label}</button>`
+        ).join('');
+      } else {
+        presets.style.display = 'none';
+      }
+      openModal('authModal');
+    }
+
+    async function saveTokenAndLoad() {
+      const val = document.getElementById('tokenInput').value.trim();
+      if (!val) return;
+      setToken(val);
+      closeModal('authModal');
+      await refreshState();
+    }
+
+    function currentSearchQuery() {
+      return document.getElementById('searchInput').value.trim();
+    }
+
+    function scheduleVectorSearch(immediate = false) {
+      clearTimeout(searchTimer);
+      const q = currentSearchQuery();
+      if (!q) {
+        searchSeq++;
+        vectorSearchData = null;
+        searchLoading = false;
+        searchError = null;
+        renderLanes();
+        return;
+      }
+      searchLoading = true;
+      searchError = null;
+      renderLanes();
+      if (immediate) {
+        runVectorSearch(q);
+      } else {
+        searchTimer = setTimeout(() => runVectorSearch(q), 220);
+      }
+    }
+
+    async function runVectorSearch(query) {
+      if (!boardState) return;
+      const seq = ++searchSeq;
+      searchLoading = true;
+      searchError = null;
+      const payload = {
+        query,
+        repo: selectedRepo && selectedRepo !== '__global__' ? selectedRepo : null,
+        global_only: selectedRepo === '__global__',
+        tags: selectedTag ? [selectedTag] : [],
+        limit: 20,
+        include_proposed: searchIncludeProposed,
+        include_superseded: searchIncludeSuperseded,
+      };
+      if (searchMinSim !== null && Number.isFinite(searchMinSim)) {
+        payload.min_similarity = searchMinSim;
+      }
+      try {
+        const data = await apiFetch('/api/review/search', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        if (seq !== searchSeq) return;
+        vectorSearchData = data;
+        searchLoading = false;
+        searchError = null;
+        renderLanes();
+      } catch (err) {
+        if (seq !== searchSeq) return;
+        searchLoading = false;
+        searchError = err.message || 'Vector search failed';
+        renderLanes();
+      }
+    }
+
+    function clearVectorSearch() {
+      document.getElementById('searchInput').value = '';
+      scheduleVectorSearch(true);
+    }
+
+    function toggleSearchIncludeProposed(checked) {
+      searchIncludeProposed = !!checked;
+      scheduleVectorSearch(true);
+    }
+
+    function toggleSearchIncludeSuperseded(checked) {
+      searchIncludeSuperseded = !!checked;
+      scheduleVectorSearch(true);
+    }
+
+    function updateSearchMinSim(raw) {
+      const trimmed = String(raw ?? '').trim();
+      if (trimmed === '') {
+        searchMinSim = null;
+      } else {
+        const num = Number(trimmed);
+        if (!Number.isFinite(num)) return;
+        searchMinSim = Math.min(1, Math.max(0, num));
+      }
+      scheduleVectorSearch(true);
+    }
+
+    async function refreshState() {
+      try {
+        boardState = await apiFetch('/api/review/state');
+        renderHeader();
+        renderRepoFilter();
+        renderTagFilterBar();
+        const q = currentSearchQuery();
+        if (q) {
+          await runVectorSearch(q);
+        } else {
+          renderLanes();
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function canApprove() {
+      return boardState && ['authoritative', 'admin'].includes(boardState.principal.authority);
+    }
+
+    function isAdmin() {
+      return boardState && boardState.principal.authority === 'admin';
+    }
+
+    function renderHeader() {
+      const p = boardState.principal;
+      document.getElementById('userName').textContent = p.display_name;
+      const roleEl = document.getElementById('userRole');
+      roleEl.textContent = p.authority;
+      roleEl.className = `role-badge ${p.authority}`;
+      document.getElementById('btnManageTags').style.display = isAdmin() ? 'inline-flex' : 'none';
+    }
+
+    function renderRepoFilter() {
+      const repos = boardState?.repos || [];
+      const sel = document.getElementById('repoFilter');
+      if (selectedRepo && selectedRepo !== '__global__' && !repos.includes(selectedRepo)) {
+        selectedRepo = '';
+      }
+      const opts = [
+        `<option value="">All repos</option>`,
+        `<option value="__global__">Global only</option>`,
+        ...repos.map(r => `<option value="${esc(r)}">${esc(r)} (+ global)</option>`)
+      ];
+      sel.innerHTML = opts.join('');
+      sel.value = selectedRepo;
+
+      const dl = document.getElementById('repoSuggestions');
+      if (dl) {
+        dl.innerHTML = repos.map(r => `<option value="${esc(r)}"></option>`).join('');
+      }
+    }
+
+    function selectRepo(val) {
+      selectedRepo = val || '';
+      if (currentSearchQuery()) {
+        scheduleVectorSearch(true);
+      } else {
+        renderLanes();
+      }
+    }
+
+    function renderTagFilterBar() {
+      const bar = document.getElementById('tagFilterBar');
+      const tags = boardState?.tags || [];
+      const chips = [
+        `<span class="tag-chip ${selectedTag === null ? 'active' : ''}" onclick="selectTag(null)">All tags</span>`,
+        ...tags.map(t =>
+          `<span class="tag-chip ${selectedTag === t.name ? 'active' : ''}" onclick="selectTag('${esc(t.name)}')">#${esc(t.name)}</span>`
+        )
+      ];
+      bar.innerHTML = chips.join('');
+    }
+
+    function selectTag(tag) {
+      selectedTag = selectedTag === tag ? null : tag;
+      renderTagFilterBar();
+      if (currentSearchQuery()) {
+        scheduleVectorSearch(true);
+      } else {
+        renderLanes();
+      }
+    }
+
+    function matchesFilters(post) {
+      if (selectedRepo === '__global__' && post.repo) return false;
+      if (selectedRepo && selectedRepo !== '__global__' && post.repo && post.repo !== selectedRepo) return false;
+      if (selectedTag && !(post.tags || []).includes(selectedTag)) return false;
+      return true;
+    }
+
+    function renderRepoBadge(post) {
+      if (post.repo) {
+        return `<span class="pill repo" title="Scoped to git repository">${esc(post.repo)}</span>`;
+      }
+      if ((boardState?.repos || []).length > 0) {
+        return `<span class="pill" title="Applies globally across all repositories">global</span>`;
+      }
+      return '';
+    }
+
+    function renderLanes() {
+      const container = document.getElementById('lanesContainer');
+      if (!boardState) return;
+
+      if (currentSearchQuery()) {
+        container.innerHTML = renderVectorSearchLane();
+        return;
+      }
+
+      const html = lanesConfig
+        .filter(l => l.visible)
+        .map(lane => {
+          if (lane.id === 'conflicts') return renderConflictsLane(lane);
+          if (lane.id === 'pending') return renderMosaicLane(lane, boardState.pending.filter(matchesFilters), 'pending');
+          if (lane.id === 'approved') return renderMosaicLane(lane, boardState.approved.filter(matchesFilters), 'approved');
+          if (lane.id === 'superseded') return renderMosaicLane(lane, boardState.superseded.filter(matchesFilters), 'superseded');
+          return '';
+        })
+        .join('');
+
+      container.innerHTML = html || '<div class="empty-state">All swim lanes are hidden. Click "Swim Lanes" to enable them.</div>';
+    }
+
+    function renderVectorSearchLane() {
+      const q = currentSearchQuery();
+      const emb = vectorSearchData?.embedding || meta?.embedding;
+      const embBadge = emb
+        ? `<span class="pill sim" title="Active embedding provider and model">${esc(emb.provider)} &middot; ${esc(emb.model)} (${emb.dimensions}d)</span>`
+        : '';
+      const effectiveMinSim = searchMinSim !== null
+        ? searchMinSim
+        : (vectorSearchData?.min_similarity ?? meta?.search?.default_min_similarity ?? 0.30);
+      const minSimLabel = Number(effectiveMinSim).toFixed(2);
+      const results = vectorSearchData?.results || [];
+      const countText = searchLoading && !vectorSearchData ? '...' : String(results.length);
+
+      let bodyHtml = '';
+      if (searchError) {
+        bodyHtml = `<div class="empty-state">Vector search error: ${esc(searchError)}</div>`;
+      } else if (searchLoading && !vectorSearchData) {
+        bodyHtml = `<div class="empty-state">Running semantic vector search for &ldquo;${esc(q)}&rdquo;&hellip;</div>`;
+      } else if (results.length === 0) {
+        const hint = !searchIncludeProposed && (boardState?.pending?.length || 0) > 0
+          ? ' Try enabling "Include pending" or lowering min sim.'
+          : ' Try lowering min sim if you want broader matches.';
+        bodyHtml = `<div class="empty-state">No vector matches for &ldquo;${esc(q)}&rdquo; with cosine similarity &ge; ${esc(minSimLabel)}.${hint}</div>`;
+      } else {
+        bodyHtml = `<div class="search-grid">${results.map((item, idx) => {
+          const post = item.post;
+          const sc = item.score || {};
+          const sim = Number(sc.similarity ?? 0);
+          const total = Number(sc.total ?? 0);
+          const voteBoost = Number(sc.vote_boost ?? 0);
+          const appliedBoost = Number(sc.applied_boost ?? 0);
+          const statusMult = Number(sc.status_multiplier ?? 1);
+          const breakdownTip = `total ${total.toFixed(3)} = (sim ${sim.toFixed(3)} + vote ${voteBoost >= 0 ? '+' : ''}${voteBoost.toFixed(3)} + applied +${appliedBoost.toFixed(3)}) * status ${statusMult.toFixed(2)} (boosts scale with sim)`;
+
+          const statusPill = post.status === 'proposed'
+            ? `<span class="pill proposed">pending</span>`
+            : post.status === 'superseded'
+              ? `<span class="pill">superseded</span>`
+              : '';
+          const conflictPill = (item.open_conflicts && item.open_conflicts.length > 0)
+            ? `<span class="pill live" title="Winning higher-voted rule in an open conflict">live conflict winner</span>`
+            : '';
+          const votePill = Math.abs(voteBoost) >= 0.0005
+            ? `<span class="pill boost" title="Similarity-scaled human vote boost">vote ${voteBoost >= 0 ? '+' : ''}${voteBoost.toFixed(2)}</span>`
+            : '';
+          const appliedPill = appliedBoost >= 0.0005
+            ? `<span class="pill boost" title="Similarity-scaled agent ack_applied boost">applied +${appliedBoost.toFixed(2)}</span>`
+            : '';
+
+          const scoreHeaderHtml = `
+            <div class="search-score-bar">
+              <span class="rank-badge">#${idx + 1}</span>
+              <span class="pill sim" title="Cosine vector similarity">sim ${sim.toFixed(3)}</span>
+              <span class="pill score" title="${esc(breakdownTip)}">score ${total.toFixed(3)}</span>
+              ${votePill}
+              ${appliedPill}
+              ${statusPill}
+              ${conflictPill}
+            </div>
+          `;
+
+          const cardKind = post.status === 'authoritative'
+            ? 'approved'
+            : post.status === 'proposed'
+              ? 'pending'
+              : 'superseded';
+          return renderPostCard(post, cardKind, scoreHeaderHtml);
+        }).join('')}</div>`;
+      }
+
+      return `
+        <section class="lane" data-lane="search">
+          <div class="lane-header" style="flex-wrap:wrap;">
+            <div class="lane-title-group">
+              <span class="lane-dot search"></span>
+              <h2 class="lane-title">Semantic Vector Search</h2>
+              <span class="lane-count">${countText}</span>
+              ${embBadge}
+              ${searchLoading && vectorSearchData ? '<span style="font-size:12px; color:var(--text-muted);">Updating&hellip;</span>' : ''}
+            </div>
+            <div class="search-controls">
+              <label title="Minimum cosine similarity cutoff applied before vote/applied re-ranking">
+                min sim &ge;
+                <input type="number" min="0" max="1" step="0.05" value="${esc(minSimLabel)}"
+                  onchange="updateSearchMinSim(this.value)"
+                  style="width:62px; padding:3px 6px; border-radius:7px; border:1px solid var(--border-strong); background:var(--surface); font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace;" />
+              </label>
+              <label title="Also include unapproved pending proposals (MCP search excludes these by default)">
+                <input type="checkbox" ${searchIncludeProposed ? 'checked' : ''} onchange="toggleSearchIncludeProposed(this.checked)" />
+                Include pending
+              </label>
+              <label title="Also include retired superseded rules">
+                <input type="checkbox" ${searchIncludeSuperseded ? 'checked' : ''} onchange="toggleSearchIncludeSuperseded(this.checked)" />
+                Include superseded
+              </label>
+              <button class="btn-sm" onclick="clearVectorSearch()">Clear</button>
+            </div>
+          </div>
+          <div style="font-size:12px; color:var(--text-muted); margin:-6px 0 14px;">
+            Filters by cosine similarity &ge; <code>${esc(minSimLabel)}</code> first, then re-ranks with similarity-scaled boosts (votes &gt; applied), repo scoping, and conflict suppression &mdash; identical to MCP <code>search</code> (impressions not incremented).
+          </div>
+          ${bodyHtml}
+        </section>
+      `;
+    }
+
+    function renderConflictsLane(lane) {
+      const items = (boardState.conflicts || []).filter(c => matchesFilters(c.post_a) || matchesFilters(c.post_b));
+      const approveEnabled = canApprove();
+      const body = items.length === 0
+        ? `<div class="empty-state">No open conflicts. Everything is consistent.</div>`
+        : `<div class="conflict-grid">${items.map(item => {
+            const c = item.conflict;
+            const aLive = item.currently_live_post_id === item.post_a.id;
+            const bLive = item.currently_live_post_id === item.post_b.id;
+            const srcLabel = c.source === 'server_auto' ? 'Auto-detected' : 'Agent-reported';
+            return `
+              <div class="conflict-card">
+                <div class="conflict-reason">
+                  <span><strong>Conflict:</strong> ${esc(c.reason)}</span>
+                  <span class="pill source">${srcLabel}</span>
+                </div>
+                <div class="conflict-pair">
+                  ${renderConflictSide(item.post_a, 'A', aLive)}
+                  ${renderConflictSide(item.post_b, 'B', bLive)}
+                </div>
+                ${approveEnabled ? `
+                  <div class="conflict-actions">
+                    <button class="btn-sm btn-approve" onclick="resolveConflict('${esc(c.id)}', 'keep_a')">Keep A</button>
+                    <button class="btn-sm btn-approve" onclick="resolveConflict('${esc(c.id)}', 'keep_b')">Keep B</button>
+                    <button class="btn-sm" onclick="resolveConflict('${esc(c.id)}', 'approve_both')">Approve Both</button>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}</div>`;
+
+      return `
+        <section class="lane" data-lane="conflicts">
+          <div class="lane-header">
+            <div class="lane-title-group">
+              <span class="lane-dot conflicts"></span>
+              <h2 class="lane-title">${esc(lane.label)}</h2>
+              <span class="lane-count">${items.length}</span>
+            </div>
+            <span class="lane-desc">${esc(lane.desc)}</span>
+          </div>
+          ${body}
+        </section>
+      `;
+    }
+
+    function renderConflictSide(post, label, isLive) {
+      const statusBadge = isLive
+        ? `<span class="pill live">LIVE IN SEARCH</span>`
+        : `<span class="pill ${post.status === 'proposed' ? 'proposed' : ''}">${esc(post.status)}</span>`;
+      return `
+        <div class="conflict-side ${isLive ? 'is-live' : ''}">
+          <div>
+            <div class="conflict-side-head">
+              <strong>Option ${label}</strong>
+              ${statusBadge}
+            </div>
+            <p class="card-body" style="margin-top:8px; font-size:13.5px;">${esc(post.body)}</p>
+          </div>
+          <div>
+            <div class="tags-row" style="margin-bottom:6px;">
+              ${renderRepoBadge(post)}
+              ${(post.tags || []).map(t => `<span class="pill">#${esc(t)}</span>`).join('')}
+            </div>
+            <div style="font-size:11.5px; color:var(--text-muted); display:flex; justify-content:space-between;">
+              <span>${esc(post.author_name)}</span>
+              <span>votes: ${post.vote_score >= 0 ? '+' : ''}${post.vote_score}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMosaicLane(lane, posts, kind) {
+      const content = posts.length === 0
+        ? `<div class="empty-state">No principles in ${esc(lane.label).toLowerCase()}.</div>`
+        : `<div class="masonry">${posts.map(p => renderPostCard(p, kind)).join('')}</div>`;
+
+      return `
+        <section class="lane" data-lane="${kind}">
+          <div class="lane-header">
+            <div class="lane-title-group">
+              <span class="lane-dot ${kind}"></span>
+              <h2 class="lane-title">${esc(lane.label)}</h2>
+              <span class="lane-count">${posts.length}</span>
+            </div>
+            <span class="lane-desc">${esc(lane.desc)}</span>
+          </div>
+          ${content}
+        </section>
+      `;
+    }
+
+    function renderPostCard(post, kind, scoreHeaderHtml = '') {
+      const myVote = (boardState.user_votes || {})[post.id] || 0;
+      const collisions = (boardState.collisions_by_post || {})[post.id] || [];
+      const showCollisions = expandedCollisions.has(post.id);
+      const approveEnabled = canApprove();
+      const canVote = !boardState.principal.is_agent;
+
+      const collisionBadge = post.collision_count > 0
+        ? `<span class="pill collision" onclick="toggleCollisions('${esc(post.id)}')" title="Human restated this already-approved rule ${post.collision_count} time(s)">re-stated ${post.collision_count}x</span>`
+        : '';
+
+      let actionsHtml = '';
+      if (kind === 'pending' && approveEnabled) {
+        actionsHtml = `
+          <div class="card-actions">
+            <span></span>
+            <div style="display:flex; gap:6px;">
+              <button class="btn-sm btn-reject" onclick="rejectProposal('${esc(post.id)}')">Reject</button>
+              <button class="btn-sm btn-approve" onclick="approveProposal('${esc(post.id)}')">Approve</button>
+            </div>
+          </div>
+        `;
+      } else if (kind === 'approved') {
+        const upActive = myVote === 1 ? 'active-up' : '';
+        const downActive = myVote === -1 ? 'active-down' : '';
+        actionsHtml = `
+          <div class="card-actions">
+            <div class="vote-group">
+              <button class="vote-btn ${upActive}" ${canVote ? '' : 'disabled'} onclick="votePost('${esc(post.id)}', ${myVote === 1 ? 0 : 1})" title="Upvote">&#9650;</button>
+              <span class="vote-score">${post.vote_score >= 0 ? '+' : ''}${post.vote_score}</span>
+              <button class="vote-btn ${downActive}" ${canVote ? '' : 'disabled'} onclick="votePost('${esc(post.id)}', ${myVote === -1 ? 0 : -1})" title="Downvote">&#9660;</button>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <span class="pill" title="Applied by agents / Search impressions">used ${post.applied_count}/${post.impression_count}</span>
+              ${collisionBadge}
+              ${approveEnabled ? `<button class="btn-sm" onclick="openSupersedeModal('${esc(post.id)}')">Supersede</button>` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      const collisionDrawer = showCollisions && collisions.length > 0
+        ? `<div class="collision-drawer">
+            <strong>Repeat-correction collisions (${post.collision_count}):</strong>
+            ${collisions.slice(0, 5).map(c =>
+              `<div class="collision-item">"${esc(c.restated_body)}" &mdash; ${esc(c.actor_name)} (${relTime(c.created_at)})</div>`
+            ).join('')}
+          </div>`
+        : '';
+
+      return `
+        <article class="card">
+          ${scoreHeaderHtml}
+          <p class="card-body">${esc(post.body)}</p>
+          <div class="tags-row">
+            ${renderRepoBadge(post)}
+            ${(post.tags || []).map(t => `<span class="pill">#${esc(t)}</span>`).join('')}
+          </div>
+          <div class="card-meta">
+            <span>${esc(post.author_name)} &middot; ${relTime(post.created_at)}</span>
+            <span style="font-family:monospace; font-size:10.5px;">${esc(post.id.slice(-8))}</span>
+          </div>
+          ${actionsHtml}
+          ${collisionDrawer}
+        </article>
+      `;
+    }
+
+    function toggleCollisions(postId) {
+      if (expandedCollisions.has(postId)) expandedCollisions.delete(postId);
+      else expandedCollisions.add(postId);
+      renderLanes();
+    }
+
+    async function approveProposal(id) {
+      try {
+        await apiFetch(`/api/review/proposals/${encodeURIComponent(id)}/approve`, { method: 'POST' });
+        showToast('Principle approved and now live');
+        await refreshState();
+      } catch (err) { showToast(err.message); }
+    }
+
+    async function rejectProposal(id) {
+      try {
+        await apiFetch(`/api/review/proposals/${encodeURIComponent(id)}/reject`, { method: 'POST' });
+        showToast('Proposal rejected');
+        await refreshState();
+      } catch (err) { showToast(err.message); }
+    }
+
+    async function resolveConflict(id, action) {
+      try {
+        await apiFetch(`/api/review/conflicts/${encodeURIComponent(id)}/resolve`, {
+          method: 'POST',
+          body: JSON.stringify({ action }),
+        });
+        showToast('Conflict resolved');
+        await refreshState();
+      } catch (err) { showToast(err.message); }
+    }
+
+    async function votePost(id, value) {
+      try {
+        await apiFetch(`/api/review/posts/${encodeURIComponent(id)}/vote`, {
+          method: 'POST',
+          body: JSON.stringify({ value }),
+        });
+        await refreshState();
+      } catch (err) { showToast(err.message); }
+    }
+
+    function openNewModal() {
+      document.getElementById('newBody').value = '';
+      document.getElementById('newRepo').value = (selectedRepo && selectedRepo !== '__global__') ? selectedRepo : '';
+      document.getElementById('newCharCount').textContent = '0 / 250';
+      newSelectedTags = new Set();
+      renderNewTagsPicker();
+      openModal('newModal');
+    }
+
+    function renderNewTagsPicker() {
+      const el = document.getElementById('newTagsPicker');
+      el.innerHTML = (boardState?.tags || []).map(t => {
+        const active = newSelectedTags.has(t.name) ? 'active' : '';
+        return `<span class="tag-chip ${active}" onclick="toggleNewTag('${esc(t.name)}')">#${esc(t.name)}</span>`;
+      }).join('');
+    }
+
+    function toggleNewTag(name) {
+      if (newSelectedTags.has(name)) newSelectedTags.delete(name);
+      else if (newSelectedTags.size < 5) newSelectedTags.add(name);
+      renderNewTagsPicker();
+    }
+
+    async function submitNewPrinciple() {
+      const body = document.getElementById('newBody').value.trim();
+      const repoRaw = document.getElementById('newRepo').value.trim();
+      if (!body) return;
+      try {
+        const payload = { body, tags: Array.from(newSelectedTags) };
+        if (repoRaw) payload.repo = repoRaw;
+        const res = await apiFetch('/api/review/posts', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        closeModal('newModal');
+        if (res.outcome === 'collision') {
+          showToast(`Repeat-correction collision #${res.collision_count} recorded on existing principle`);
+        } else {
+          showToast(res.detected_conflicts?.length ? 'Published (conflict flagged for review)' : 'Principle published');
+        }
+        await refreshState();
+      } catch (err) { showToast(err.message); }
+    }
+
+    function openSupersedeModal(postId) {
+      const post = (boardState?.approved || []).find(p => p.id === postId)
+        || (vectorSearchData?.results || []).map(r => r.post).find(p => p.id === postId);
+      if (!post) return;
+      document.getElementById('supersedeOldId').value = post.id;
+      document.getElementById('supersedeOldText').textContent = `Replacing: "${post.body}"`;
+      document.getElementById('supersedeBody').value = post.body;
+      document.getElementById('supersedeReason').value = '';
+      updateCharCount('supersedeBody', 'supersedeCharCount');
+      openModal('supersedeModal');
+    }
+
+    async function submitSupersede() {
+      const id = document.getElementById('supersedeOldId').value;
+      const body = document.getElementById('supersedeBody').value.trim();
+      const reason = document.getElementById('supersedeReason').value.trim() || 'Updated via review inbox';
+      if (!body) return;
+      try {
+        await apiFetch(`/api/review/posts/${encodeURIComponent(id)}/supersede`, {
+          method: 'POST',
+          body: JSON.stringify({ body, reason }),
+        });
+        closeModal('supersedeModal');
+        showToast('Principle superseded');
+        await refreshState();
+      } catch (err) { showToast(err.message); }
+    }
+
+    function openLanesConfigModal() {
+      renderLanesConfigList();
+      openModal('lanesModal');
+    }
+
+    function renderLanesConfigList() {
+      const el = document.getElementById('lanesConfigList');
+      el.innerHTML = lanesConfig.map((lane, i) => `
+        <div class="lane-config-row">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+            <input type="checkbox" ${lane.visible ? 'checked' : ''} onchange="toggleLane(${i})" />
+            <span class="lane-dot ${lane.id}"></span>
+            <strong>${esc(lane.label)}</strong>
+          </label>
+          <div style="display:flex; gap:6px;">
+            <button class="btn-sm" ${i === 0 ? 'disabled' : ''} onclick="moveLane(${i}, -1)">&uarr;</button>
+            <button class="btn-sm" ${i === lanesConfig.length - 1 ? 'disabled' : ''} onclick="moveLane(${i}, 1)">&darr;</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function toggleLane(i) {
+      lanesConfig[i].visible = !lanesConfig[i].visible;
+      saveLanesConfig();
+      renderLanesConfigList();
+      renderLanes();
+    }
+
+    function moveLane(i, dir) {
+      const j = i + dir;
+      if (j < 0 || j >= lanesConfig.length) return;
+      [lanesConfig[i], lanesConfig[j]] = [lanesConfig[j], lanesConfig[i]];
+      saveLanesConfig();
+      renderLanesConfigList();
+      renderLanes();
+    }
+
+    function resetLanesConfig() {
+      lanesConfig = structuredClone(DEFAULT_LANES);
+      saveLanesConfig();
+      renderLanesConfigList();
+      renderLanes();
+    }
+
+    function openTagsModal() {
+      renderTagsManageList();
+      openModal('tagsModal');
+    }
+
+    function renderTagsManageList() {
+      const el = document.getElementById('tagsManageList');
+      el.innerHTML = (boardState?.tags || []).map(t => `
+        <div class="lane-config-row">
+          <div>
+            <strong>#${esc(t.name)}</strong>
+            ${t.description ? `<span style="color:var(--text-muted); font-size:12px; margin-left:6px;">${esc(t.description)}</span>` : ''}
+          </div>
+          <button class="btn-sm btn-reject" onclick="deleteTag('${esc(t.name)}')">Remove</button>
+        </div>
+      `).join('');
+    }
+
+    async function submitNewTag() {
+      const name = document.getElementById('newTagName').value.trim();
+      const description = document.getElementById('newTagDesc').value.trim();
+      if (!name) return;
+      try {
+        await apiFetch('/api/review/tags', {
+          method: 'POST',
+          body: JSON.stringify({ name, description }),
+        });
+        document.getElementById('newTagName').value = '';
+        document.getElementById('newTagDesc').value = '';
+        showToast(`Approved #${name}`);
+        await refreshState();
+        renderTagsManageList();
+      } catch (err) { showToast(err.message); }
+    }
+
+    async function deleteTag(name) {
+      try {
+        await apiFetch(`/api/review/tags/${encodeURIComponent(name)}`, { method: 'DELETE' });
+        showToast(`Removed #${name}`);
+        await refreshState();
+        renderTagsManageList();
+      } catch (err) { showToast(err.message); }
+    }
+
+    function updateCharCount(inputId, countId) {
+      const len = document.getElementById(inputId).value.length;
+      const el = document.getElementById(countId);
+      el.textContent = `${len} / 250`;
+      el.classList.toggle('over', len > 250);
+    }
+
+    document.getElementById('newBody').addEventListener('input', () => updateCharCount('newBody', 'newCharCount'));
+    document.getElementById('supersedeBody').addEventListener('input', () => updateCharCount('supersedeBody', 'supersedeCharCount'));
+    const searchInputEl = document.getElementById('searchInput');
+    searchInputEl.addEventListener('input', () => scheduleVectorSearch(false));
+    searchInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        scheduleVectorSearch(true);
+      } else if (e.key === 'Escape') {
+        clearVectorSearch();
+      }
+    });
+    document.getElementById('userPill').addEventListener('click', openAuthModal);
+    document.getElementById('btnNewPrinciple').addEventListener('click', openNewModal);
+    document.getElementById('btnConfigureLanes').addEventListener('click', openLanesConfigModal);
+    document.getElementById('btnManageTags').addEventListener('click', openTagsModal);
+
+    (async function boot() {
+      try {
+        meta = await fetch('/api/review/meta').then(r => r.json());
+      } catch {}
+      if (!getToken()) {
+        openAuthModal();
+      } else {
+        await refreshState();
+      }
+    })();
+  </script>
+</body>
+</html>

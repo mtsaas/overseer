@@ -1,0 +1,347 @@
+# Default values for overseer.
+# Designed for a single-node Kubernetes StatefulSet backed by a Persistent Disk (SurrealKV).
+
+# -- Override the chart name
+nameOverride: ""
+# -- Override the full release resource name
+fullnameOverride: ""
+
+# -- Labels added to all resources rendered by this chart
+commonLabels: {}
+# -- Annotations added to all resources rendered by this chart
+commonAnnotations: {}
+
+# -- Number of StatefulSet replicas.
+# Embedded SurrealKV holds an exclusive file lock on its PVC and MUST run with replicaCount: 1.
+# To scale horizontally (replicaCount > 1), point config.storage.endpoint at a remote SurrealDB
+# cluster (e.g. ws://surrealdb.overseer.svc.cluster.local:8000) and set persistence.enabled: false.
+replicaCount: 1
+
+image:
+  # -- Container image repository
+  repository: ghcr.io/mtsaas/overseer
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+  # -- Image tag (defaults to Chart.appVersion when empty)
+  tag: ""
+  # -- Optional immutable image digest (e.g. "sha256:..."); takes precedence over tag when set
+  digest: ""
+
+# -- Secrets for pulling images from private registries
+imagePullSecrets: []
+
+serviceAccount:
+  # -- Create a dedicated ServiceAccount for Overseer
+  create: true
+  # -- Mount the Kubernetes API token into the pod (disabled by default: Overseer does not call the K8s API)
+  automount: false
+  # -- Annotations to add to the ServiceAccount (e.g. Workload Identity / IRSA bindings)
+  annotations: {}
+  # -- Existing ServiceAccount name to use when serviceAccount.create is false
+  name: ""
+
+# -- Additional annotations added to the StatefulSet resource itself (e.g. argocd.argoproj.io/sync-wave)
+statefulSetAnnotations: {}
+# -- Additional annotations added to the StatefulSet Pod template
+podAnnotations: {}
+# -- Additional labels added to the StatefulSet Pod template
+podLabels: {}
+
+# -- Optional PriorityClass name
+priorityClassName: ""
+
+# -- Graceful shutdown window so embedded SurrealKV flushes WAL and releases its LOCK file cleanly
+terminationGracePeriodSeconds: 30
+
+# -- StatefulSet pod management and rollout strategy
+podManagementPolicy: OrderedReady
+updateStrategy:
+  type: RollingUpdate
+
+# -- Pod-level security context (matches non-root UID/GID 10001 in Dockerfile)
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Container-level security context (read-only root filesystem, all Linux capabilities dropped)
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# -- Container compute resources
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+# -- Health probes
+probes:
+  # Generous startup window handles cold PD page-cache replay and one-time --reindex migrations
+  startup:
+    enabled: true
+    path: /healthz
+    initialDelaySeconds: 2
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 60
+  liveness:
+    enabled: true
+    path: /healthz
+    initialDelaySeconds: 0
+    periodSeconds: 15
+    timeoutSeconds: 3
+    failureThreshold: 3
+  readiness:
+    enabled: true
+    path: /readyz
+    initialDelaySeconds: 0
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+# -- Persistent Disk (PVC) configuration for embedded SurrealKV
+persistence:
+  # -- Enable persistent storage via StatefulSet volumeClaimTemplates
+  enabled: true
+  # -- Use a pre-existing PVC instead of generating a volumeClaimTemplate
+  existingClaim: ""
+  # -- StorageClass name (empty = cluster default; recommend SSD-backed PD such as pd-ssd, gp3, or managed-csi-premium)
+  storageClassName: ""
+  # -- PVC volumeMode (explicitly set to Filesystem to avoid Argo CD StatefulSet OutOfSync diffs)
+  volumeMode: Filesystem
+  # -- PVC access modes
+  accessModes:
+    - ReadWriteOnce
+  # -- PVC storage size
+  size: 10Gi
+  # -- Container mount path for the SurrealKV data directory
+  mountPath: /data
+  # -- Subdirectory inside mountPath for the SurrealKV database
+  subPath: ""
+  # -- Additional annotations for the PVC
+  annotations: {}
+  # -- StatefulSet persistentVolumeClaimRetentionPolicy (Kubernetes >= 1.27)
+  retentionPolicy:
+    enabled: true
+    whenDeleted: Retain
+    whenScaled: Retain
+
+# -- Service configuration
+service:
+  # -- Service type (ClusterIP, NodePort, LoadBalancer)
+  type: ClusterIP
+  # -- Service port
+  port: 8080
+  # -- Container HTTP listen port
+  targetPort: 8080
+  # -- Optional NodePort when service.type is NodePort
+  nodePort: null
+  # -- Additional Service annotations
+  annotations: {}
+
+# -- Ingress configuration
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+    # nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  hosts:
+    - host: overseer.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: overseer-tls
+  #    hosts:
+  #      - overseer.example.com
+
+# -- Optional NetworkPolicy (restricts ingress to the HTTP port and egress to DNS + HTTPS 443)
+networkPolicy:
+  enabled: false
+  # -- Additional ingress rules (empty allows all namespaces to reach the HTTP port)
+  ingressFrom: []
+  # -- Additional egress rules (e.g. remote SurrealDB or internal LLM gateway ports)
+  extraEgress: []
+
+# -- Optional PodDisruptionBudget (keep disabled for replicaCount: 1; enable when running multi-replica against remote SurrealDB)
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+  # maxUnavailable: 1
+
+# -- Overseer application configuration (rendered to ConfigMap)
+config:
+  # -- Server bind address inside the container
+  bind: "0.0.0.0:8080"
+  # -- External base URL advertised in RFC 9728 OAuth metadata and /review UI links
+  publicUrl: "https://overseer.example.com"
+  # -- Rust tracing filter (RUST_LOG)
+  logLevel: "overseer=info,warn"
+  # -- Idempotent GitOps/Argo CD re-indexing (OVERSEER_AUTO_REINDEX): re-embeds posts ONLY when
+  # stored provenance differs from the active embedding provider/model/dimensions. Safe to leave
+  # enabled permanently in Git so model upgrades require only a single commit.
+  autoReindexOnMismatch: false
+  # -- Force unconditional re-embed on every startup (OVERSEER_REINDEX). Prefer autoReindexOnMismatch
+  # under Argo CD so subsequent pod restarts do not re-embed unchanged posts.
+  reindexOnStartup: false
+
+  storage:
+    # -- SurrealDB endpoint. Leave empty to auto-derive "surrealkv://<persistence.mountPath>/overseer-db"
+    # when persistence.enabled is true. Set to "ws://..." for a remote SurrealDB cluster.
+    endpoint: ""
+    namespace: "overseer"
+    database: "memory"
+
+  # -- Optional explicit SurrealDB / SurrealKV memory budgets (empty = auto-sized from pod cgroup limits).
+  # Values are byte counts (except memoryThreshold which accepts suffixes like "768MiB").
+  surrealdb:
+    maxMemtableSize: ""
+    blockCacheCapacity: ""
+    hnswCacheSize: ""
+    memoryThreshold: ""
+
+  embedding:
+    # -- Provider: "openai", "anthropic" (Voyage AI), or "local"
+    provider: "openai"
+    # -- Model identifier (e.g. "text-embedding-3-small", "text-embedding-3-large", "voyage-4", "voyage-code-4")
+    model: "text-embedding-3-small"
+    # -- Optional enterprise gateway / proxy base URL override
+    baseUrl: ""
+    # -- Optional Matryoshka vector dimension override (e.g. 512 for text-embedding-3-small)
+    dimensions: null
+
+  decision:
+    # -- Provider: "openai" (POST /v1/decisions) or "local" (offline heuristics)
+    provider: "openai"
+    # -- Model identifier (e.g. "gpt-6-luna")
+    model: "gpt-6-luna"
+    # -- Optional enterprise gateway / proxy base URL override
+    baseUrl: ""
+    # -- Optional request timeout in milliseconds (default: 4000)
+    timeoutMs: null
+
+  search:
+    # -- Optional minimum cosine similarity threshold in [0.0, 1.0].
+    # Null uses calibrated defaults (0.30 neural, 0.12 local).
+    minSimilarity: null
+
+  # -- Pre-approved hashtags idempotently seeded on startup
+  seedTags:
+    - architecture
+    - security
+    - database
+    - api-design
+    - testing
+    - performance
+    - error-handling
+    - deployment
+    - gotcha
+    - conventions
+
+  auth:
+    # -- Auth mode: "entra" (production) or "dev" (local testing only — never use in production)
+    mode: "entra"
+    entra:
+      tenantId: ""
+      clientId: ""
+      audience: ""
+      authorityHost: "https://login.microsoftonline.com"
+      jwksUri: ""
+      adminRoles:
+        - "Overseer.Admin"
+      authoritativeRoles:
+        - "Overseer.Authoritative"
+      adminGroups: []
+      authoritativeGroups: []
+      authoritativeUsers: []
+      adminUsers: []
+      scopes: []
+      jwksCacheTtlSecs: 3600
+
+  # -- Periodic SurrealDB backup replication to Azure Blob Storage
+  # Uses AKS Workload Identity automatically when serviceAccount.annotations["azure.workload.identity/client-id"]
+  # and podLabels["azure.workload.identity/use"] = "true" are set (recommended; no static credentials needed).
+  backup:
+    # -- Enable periodic replication of gzipped SurrealQL snapshots to Azure Blob Storage
+    enabled: false
+    # -- Backup interval in seconds (default: 900 = every 15 minutes)
+    intervalSecs: 900
+    # -- Number of most recent snapshots to retain (0 = unlimited; default: 96 = 24h at 15m)
+    retentionCount: 96
+    # -- Optional maximum snapshot age in hours before pruning (null = disabled)
+    retentionMaxAgeHours: null
+    # -- Upload an initial backup right after startup
+    onStartup: false
+    # -- Flush one final backup on graceful SIGTERM shutdown if unbacked-up writes exist
+    onShutdown: true
+    # -- Skip exporting and uploading when no database writes occurred since the last backup
+    skipIfUnchanged: true
+    # -- Automatically restore latest Azure snapshot on startup when the local PVC database is empty
+    restoreOnEmpty: false
+    # -- Timeout in seconds per backup/restore operation
+    timeoutSecs: 300
+    azure:
+      # -- Azure Storage account name
+      accountName: ""
+      # -- Azure Blob Storage container name
+      container: ""
+      # -- Logical blob key prefix inside the container
+      prefix: "overseer"
+      # -- Optional custom blob endpoint (sovereign clouds, private endpoints, or Azurite)
+      endpoint: ""
+      # -- Allow plaintext HTTP (only for local Azurite testing)
+      allowHttp: false
+      # -- Connect to Azurite emulator
+      useEmulator: false
+
+# -- API key & optional backup secrets
+secrets:
+  # -- Name of a pre-existing Kubernetes Secret containing OPENAI_API_KEY, VOYAGE_API_KEY,
+  # and/or optional Azure backup credentials (AZURE_STORAGE_ACCOUNT_KEY, AZURE_STORAGE_SAS_KEY,
+  # or AZURE_CLIENT_ID / AZURE_CLIENT_SECRET / AZURE_TENANT_ID).
+  # Strongly recommended in production (External Secrets Operator, Sealed Secrets, CSI Secrets Store).
+  # When set, this chart will NOT create a Secret resource.
+  existingSecret: ""
+  # -- Inline API keys used only when secrets.existingSecret is empty
+  openaiApiKey: ""
+  voyageApiKey: ""
+  anthropicEmbeddingApiKey: ""
+  anthropicApiKey: ""
+  # -- Optional inline Azure Blob Storage credentials (prefer AKS Workload Identity or existingSecret)
+  azureStorageAccountKey: ""
+  azureStorageSasKey: ""
+  azureClientId: ""
+  azureClientSecret: ""
+  azureTenantId: ""
+
+# -- Additional raw environment variables appended to the container
+extraEnv: []
+# - name: CUSTOM_FLAG
+#   value: "true"
+
+# -- Additional envFrom sources appended to the container
+extraEnvFrom: []
+
+# -- Additional volumes and volumeMounts
+extraVolumes: []
+extraVolumeMounts: []
+
+# -- Scheduling constraints
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# -- Extra Kubernetes manifests rendered through Helm's tpl engine (e.g. ExternalSecret, HTTPRoute, ServiceMonitor)
+extraObjects: []

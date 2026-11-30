@@ -7,6 +7,7 @@ overseer-data
 overseer.toml
 charts
 deploy
+docs
 examples
 plugin
 tests
